@@ -78,6 +78,32 @@ def copy_file(path, image=None):
     set_clipboard(formats)
 
 
+def clipboard_files():
+    """Paths of files copied in File Explorer, or an empty list."""
+    if not u32.IsClipboardFormatAvailable(CF_HDROP) or not u32.OpenClipboard(None):
+        return []
+    try:
+        u32.GetClipboardData.restype = ctypes.c_void_p
+        query = ctypes.windll.shell32.DragQueryFileW
+        query.argtypes = [ctypes.c_void_p, w.UINT, ctypes.c_wchar_p, w.UINT]
+        drop, paths = u32.GetClipboardData(CF_HDROP), []
+        for i in range(query(drop, 0xFFFFFFFF, None, 0) if drop else 0):
+            name = ctypes.create_unicode_buffer(query(drop, i, None, 0) + 1)
+            query(drop, i, name, len(name))
+            paths.append(name.value)
+        return paths
+    finally:
+        u32.CloseClipboard()
+
+
+def notify(text):
+    """Show a Windows notification from iWish. The Start menu shortcut gives it the name and icon."""
+    script = ("$m=[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime];"
+              "$x=$m::GetTemplateContent(0);$x.GetElementsByTagName('text')[0].AppendChild($x.CreateTextNode($env:IWISH_NOTE))>$null;"
+              "$m::CreateToastNotifier('iWish').Show([Windows.UI.Notifications.ToastNotification,Windows.UI.Notifications,ContentType=WindowsRuntime]::new($x))")
+    subprocess.run(["powershell.exe", "-NoProfile", "-Command", script], env={**os.environ, "IWISH_NOTE": text}, creationflags=0x08000000, check=False)
+
+
 def mark_downloaded(path):
     """Tag as 'from the internet', as a browser does, so Windows and Office apply their usual checks."""
     try:

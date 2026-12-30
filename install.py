@@ -15,10 +15,11 @@ import win
 
 SOURCE = Path(__file__).resolve().parent
 APP = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "iWish"
-FILES = ["common.py", "install.py", "iwish.ico", "iwish.pyw", "receiver.py", "requirements.txt", "server.py", "tailscale.py", "win.py",
+FILES = ["common.py", "install.py", "iwish.ico", "iwish.pyw", "outbox.py", "receiver.py", "requirements.txt", "server.py", "tailscale.py", "win.py",
          "ui/index.html", "ui/phone.html"]
 ROAMING = Path(os.environ["APPDATA"])
 STARTUP = ROAMING / "Microsoft/Windows/Start Menu/Programs/Startup/iWish receiver.lnk"
+SEND_TO = ROAMING / "Microsoft/Windows/SendTo/iPhone (iWish).lnk"  # right-click a file > Send to
 PIN = ROAMING / "Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar/iWish.lnk"
 
 
@@ -57,6 +58,7 @@ def main():
     for link in links:
         shortcut(link)
         win.tag_shortcut(link, "iWish")  # same id as the window, so pins keep the icon
+    shortcut(SEND_TO, "--send")
     if STARTUP.exists():
         shortcut(STARTUP, "--receiver")
     os.startfile(str(links[1]))

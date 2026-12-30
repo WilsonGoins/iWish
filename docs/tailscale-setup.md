@@ -17,6 +17,12 @@ Tailscale lets the iPhone reach the PC from any network over an encrypted connec
 
 To check that it works away from home, turn off Wi-Fi on the iPhone and share something over cellular.
 
+## Send from the PC to the iPhone
+
+8. On the phone page, open **Get things from your PC**. Follow Part 1 to create the **iWish Get** shortcut.
+9. Send some text, a photo and a PDF from the PC, then run the shortcut. Allow each permission it asks for.
+10. When all three arrive, follow Part 2 so that the shortcut runs by itself. This needs iOS 27 and the ntfy app.
+
 ## Keep it working
 
 Tailscale asks each device to sign in again after about 180 days. To prevent that, open the [Machines page](https://login.tailscale.com/admin/machines), then the **...** menu for each device, and choose **Disable key expiry**.
@@ -27,6 +33,13 @@ Tailscale asks each device to sign in again after about 180 days. To prevent tha
 - Check that Tailscale says Connected on both devices and that both use the same account.
 - Run `tailscale serve status` on the PC. It should list port 8737. If it doesn't, run `tailscale serve --bg 8737`.
 - If you replaced the address in the shortcut, check that it is plain text and that the **File** row still says **Repeat Item**.
+
+## If something sent to the iPhone doesn't arrive
+
+- Run **iWish Get** yourself. If that works, check the topic in ntfy and the trigger in Part 2.
+- If the item stays on **Sending**, check that the last steps get the value for `done` and then open it.
+- If photos arrive but files don't, check that the second **Repeat with Each** uses the value for `files`, in lowercase, and that **Save File** uses the **Shortcuts** folder.
+- To see which steps the iPhone took, open `%LOCALAPPDATA%\iWish\phone.log`. It contains no names or contents.
 
 ## Privacy
 

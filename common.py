@@ -17,10 +17,13 @@ RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"{d}{i}" for d in ("COM", "LPT") for 
 
 def config():
     DATA.mkdir(parents=True, exist_ok=True)
-    c = json.loads(CONFIG.read_text("utf-8")) if CONFIG.exists() else {}
-    if "token" not in c:
-        c.update(token=secrets.token_urlsafe(16), port=8737)
-        save_config(c)
+    def read():
+        return json.loads(CONFIG.read_text("utf-8")) if CONFIG.exists() else {}
+    c = read()
+    if "token" not in c or "topic" not in c:
+        with inbox_lock():  # the window and the receiver may both start for the first time
+            c = {"token": secrets.token_urlsafe(16), "port": 8737, "topic": "iwish-" + secrets.token_urlsafe(18), **read()}
+            save_config(c)
     return c
 
 
@@ -88,18 +91,33 @@ def _write(items):
     tmp.replace(INBOX)
 
 
-def add_item(item):
-    item = {"id": secrets.token_hex(6), "time": time.time(), **item}
+def add_items(items):
+    items = [{"id": secrets.token_hex(6), "time": time.time(), "from": "iphone", **i} for i in items]
     with inbox_lock(), open(INBOX, "a", encoding="utf-8") as f:
-        f.write(json.dumps(item) + "\n")
+        f.write("".join(json.dumps(i) + "\n" for i in items))
+
+
+def add_item(item):
+    add_items([item])
+
+
+def change_items(change):
+    """Run change(items) while nobody else can write, and save the list if it returns something true."""
+    with inbox_lock():
+        items = _read()
+        result = change(items)
+        if result:
+            _write(items)
+    return result
 
 
 def load_items():
     with inbox_lock():
         items = _read()
-        if any("id" not in i for i in items):  # saved before items had ids
+        if any("id" not in i or "from" not in i for i in items):  # saved by an older version, which only received
             for i in items:
                 i.setdefault("id", secrets.token_hex(6))
+                i.setdefault("from", "iphone")
             _write(items)
     return items
 

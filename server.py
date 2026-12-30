@@ -21,6 +21,7 @@ from PIL import Image, ImageOps
 
 import common
 import install
+import outbox
 import tailscale
 import win
 from common import find_urls, kind_of
@@ -36,30 +37,48 @@ class App:
     def __init__(self):
         self.key = secrets.token_urlsafe(24)
         self.thumbs, self.thumb_lock = OrderedDict(), threading.Lock()
+        self.window = None  # set by iwish.pyw; needed for the file picker
+        self.draft, self.draft_lock = OrderedDict(), threading.Lock()  # files added to the Send box
+        self.expires = 0
 
     # ---- state and lists ---------------------------------------------------
     def state(self):
         info = common.INBOX.stat() if common.INBOX.exists() else None
-        return {"inbox": f"{info.st_mtime_ns}-{info.st_size}" if info else "",
-                "receiver": receiver_up(common.config()["port"]), "autostart": install.STARTUP.exists()}
+        c, late = common.config(), bool(self.expires and time.time() > self.expires)
+        return {"inbox": f"{info.st_mtime_ns}-{info.st_size}-{late}" if info else "", "linked": bool(c.get("linked")),
+                "receiver": receiver_up(c["port"]), "autostart": install.STARTUP.exists()}
 
     def inbox(self):
         items = common.load_items()
         for item in items:
+            if outbox.from_pc(item):
+                item["state"] = outbox.state_of(item)
             if item["kind"] == "file":
-                item["available"] = Path(item["path"]).exists()
+                item["available"] = bool(self.source(item))
+                item["preview"] = item["available"] or (outbox.PREVIEWS / (item["id"] + ".webp")).exists()
                 item["size"] = item.get("size", 0)
                 item["type"] = kind_of(item["name"])
             else:
                 item["links"] = find_urls(item["text"])
+        self.expires = min((outbox.deadline(i) for i in items if i.get("state") in ("waiting", "sending")), default=0)
         return items[::-1]
 
     # ---- files -------------------------------------------------------------
-    def path(self, b):
-        item = next(x for x in self.inbox() if x["id"] == b["id"] and x["kind"] == "file")
-        path = Path(item["path"])
-        if not path.exists():
-            raise FileNotFoundError(path)
+    @staticmethod
+    def source(item):
+        """Where the file is now: the original, or for something being sent, iWish's copy."""
+        paths = [Path(item["path"])] if item["path"] else []
+        if outbox.from_pc(item):
+            paths.append(outbox.held(item))
+        return next((p for p in paths if p.is_file()), None)
+
+    def path(self, b, preview=False):
+        item = next(x for x in common.load_items() if x["id"] == b["id"] and x["kind"] == "file")
+        path = self.source(item)
+        if not path and preview:
+            path = outbox.PREVIEWS / (item["id"] + ".webp")
+        if not path or not path.exists():
+            raise FileNotFoundError(item["name"])
         return path
 
     def image(self, item, size):
@@ -68,7 +87,7 @@ class App:
             if cache in self.thumbs:
                 self.thumbs.move_to_end(cache)
                 return self.thumbs[cache]
-        img = ImageOps.exif_transpose(Image.open(self.path({"id": item})))
+        img = ImageOps.exif_transpose(Image.open(self.draft[item]["path"] if item in self.draft else self.path({"id": item}, True)))
         img.thumbnail((size, size))
         flat = Image.new("RGB", img.size, "white")
         flat.paste(img, mask=img.convert("RGBA").getchannel("A"))
@@ -116,13 +135,14 @@ class App:
 
     def do_delete(self, b):
         gone, failed = common.remove_items(b["ids"]), 0
+        outbox.forget([i for i in gone if outbox.from_pc(i)])
         with self.thumb_lock:
             for k in [k for k in self.thumbs if k[0] in b["ids"]]:
                 del self.thumbs[k]
         for item in gone if b.get("files") else []:
             path = Path(item.get("path", ""))
             # Only ever touch files iWish saved itself.
-            if item["kind"] == "file" and path.parent == common.DOWNLOADS and path.exists():
+            if item["kind"] == "file" and not outbox.from_pc(item) and path.parent == common.DOWNLOADS and path.exists():
                 try:
                     win.recycle(path)
                 except OSError:
@@ -130,6 +150,70 @@ class App:
         if failed:
             return {"message": f"Removed, but {failed} file(s) couldn't be moved to the Recycle Bin"}
         return {"message": "Removed" if len(gone) == 1 else f"Removed {len(gone)} items"}
+
+    # ---- sending to the phone ----------------------------------------------
+    def drafted(self):
+        with self.draft_lock:
+            return [{"id": k, "name": d["path"].name, "size": d["path"].stat().st_size if d["path"].exists() else 0, "type": kind_of(d["path"].name)}
+                    for k, d in self.draft.items()]
+
+    def add_files(self, paths):
+        """Put files in the Send box. Returns a message if some can't be sent."""
+        skipped = False
+        with self.draft_lock:
+            for path in map(Path, paths):
+                if not path.is_file():
+                    skipped = True
+                elif path not in [d["original"] for d in self.draft.values()]:
+                    self.draft[secrets.token_hex(6)] = {"path": path, "original": path}
+        return "Folders can't be sent. Zip the folder first" if skipped else ""
+
+    def add_upload(self, name, stream, size):
+        """A pasted picture, which has no file of its own yet."""
+        key = secrets.token_hex(6)
+        path = outbox.HELD / key / common.safe_name(name)
+        path.parent.mkdir(parents=True)
+        with open(path, "wb") as f:
+            while size and (block := stream.read(min(size, 1 << 20))):
+                f.write(block)
+                size -= len(block)
+        with self.draft_lock:
+            self.draft[key] = {"path": path, "original": None}
+        return {"files": self.drafted()}
+
+    def drop_draft(self, keys):
+        with self.draft_lock:
+            for d in [(k, self.draft.pop(k)) for k in keys if k in self.draft]:
+                if d[1]["original"] is None:
+                    shutil.rmtree(outbox.HELD / d[0], ignore_errors=True)
+
+    def do_draft(self, b):
+        self.drop_draft(b.get("remove", []))
+        return {"files": self.drafted()}
+
+    def do_pick(self, b):
+        import webview
+        picked = self.window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True) if self.window else None
+        return {"message": self.add_files(picked or []), "files": self.drafted()}
+
+    def do_paste(self, b):
+        """Files copied in File Explorer. The page can't see where they are, but Windows can say."""
+        paths = win.clipboard_files()
+        return {"found": bool(paths), "message": self.add_files(paths), "files": self.drafted()}
+
+    def do_send(self, b):
+        with self.draft_lock:
+            chosen = {k: self.draft[k] for k in b.get("files", []) if k in self.draft}
+        _, alerted = outbox.send(b.get("text", ""), [(d["path"], d["original"]) for d in chosen.values()])
+        self.drop_draft(chosen)
+        return {"message": self.sent_message(alerted)}
+
+    def do_resend(self, b):
+        return {"message": self.sent_message(outbox.resend(b["ids"]))}
+
+    @staticmethod
+    def sent_message(alerted):
+        return "Sending to your iPhone" if alerted else "Couldn't alert your iPhone. Run the iWish Get shortcut on it now"
 
     def do_connect(self, b):
         tailscale.connect(common.config()["port"], win.open_path)
@@ -222,6 +306,12 @@ class Handler(BaseHTTPRequestHandler):
         self.route()
 
     def do_POST(self):
+        if self.path == "/upload":
+            if not hmac.compare_digest(self.headers.get("X-Key", "").encode(), self.server.app.key.encode()) or self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
+                self.close_connection = True
+                return self.reply(403, {"error": "Forbidden"})
+            name = urllib.parse.unquote(self.headers.get("X-Name", "")) or "Pasted.png"
+            return self.reply(200, self.server.app.add_upload(name, self.rfile, int(self.headers.get("Content-Length") or 0)))
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         except ValueError:
@@ -239,6 +329,7 @@ def start(app):
 
 def clean_temp():
     """JPG versions made for Copy are only needed until they're pasted."""
+    outbox.tidy()
     if common.TEMP.exists():
         for p in common.TEMP.iterdir():
             if p.stat().st_mtime < time.time() - 86400:

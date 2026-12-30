@@ -1,5 +1,8 @@
-"""Receives things shared from the iPhone. Only this PC can connect; Tailscale passes the phone's requests on."""
+"""Receives things shared from the iPhone, and hands over what this PC sends to it. Only this PC can connect; Tailscale passes the phone's requests on."""
 import hmac
+import json
+import logging
+import logging.handlers
 import mimetypes
 import plistlib
 import re
@@ -10,13 +13,18 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from common import DATA, DOWNLOADS, HERE, add_item, config, new_file
+import outbox
+from common import DATA, DOWNLOADS, HERE, add_item, config, kind_of, new_file, save_config
 
 MAX_BYTES = 8 << 30
 MAX_TEXT = 2 << 20
 MAGIC = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG", ".png"), (b"GIF8", ".gif"), (b"%PDF", ".pdf"), (b"PK\x03\x04", ".zip"))
 
+for ext, kind in ((".heic", "image/heic"), (".heif", "image/heif"), (".webp", "image/webp"), (".m4v", "video/x-m4v")):
+    mimetypes.add_type(kind, ext)  # Windows may not know these
+
 record_lock = threading.Lock()
+log = logging.getLogger("iwish.phone")  # what the phone's shortcut did, step by step; never names or contents
 
 
 def to_clipboard(text):
@@ -201,8 +209,65 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/ping":
             return self.reply(200, "iWish")
-        if self.allowed():
-            self.reply(200, (HERE / "ui" / "phone.html").read_text("utf-8"), "text/html")
+        if not self.allowed():
+            return
+        rest = urllib.parse.urlsplit(self.path).path.strip("/").split("/")[2:]
+        if self.action == "outbox":
+            return self.outbox()
+        if self.action == "get" and rest:
+            return self.download(rest[0])
+        if self.action == "done" and rest:
+            summary = "Still arriving" if rest[0] == "busy" else outbox.finish(rest[0])
+            log.info("%s: phone finished: %s", rest[0][:4], summary)
+            return self.reply(200, summary)
+        self.reply(200, (HERE / "ui" / "phone.html").read_text("utf-8").replace("%TOPIC%", config()["topic"]), "text/html")
+
+    def outbox(self):
+        """What's waiting for the phone, as addresses its shortcut can open one by one."""
+        c = config()
+        if not c.get("linked"):
+            save_config({**c, "linked": True})  # the window then stops suggesting setup
+        batch, items, busy = outbox.collect()
+        scheme = self.headers.get("X-Forwarded-Proto", "http")
+        base = f"{scheme}://{self.headers.get('X-Forwarded-Host') or self.headers.get('Host')}/{self.server.token}"
+        kinds = ["text" if i["kind"] == "text" else kind_of(i["name"]) for i in items]
+        log.info("%s: phone asked, given %s%s", batch[:4], ", ".join(kinds) or "nothing", " (another run is busy)" if busy else "")
+        texts = list(dict.fromkeys(i["text"] for i in items if i["kind"] == "text"))
+        out = {"photos": [], "files": [], "done": f"{base}/done/{batch if items or not busy else 'busy'}"}
+        if texts:
+            out["text"] = "\n\n".join(texts)
+        for i in items:
+            if i["kind"] == "file":
+                media = kind_of(i["name"]) in ("photo", "video")
+                out["photos" if media else "files"].append(f"{base}/get/{i['id']}/{urllib.parse.quote(i['name'], safe='')}")
+        self.reply(200, json.dumps(out), "application/json")
+
+    def download(self, item_id):
+        item = outbox.find(item_id)
+        if not item or outbox.state_of(item) != "sending" or not outbox.held(item).exists():
+            return self.reply(404, "Not found")
+        path, touched, label = outbox.held(item), time.time(), (item["batch"][:4], kind_of(item["name"]), outbox.held(item).suffix)
+        log.info("%s: %s %s download started", *label)
+        try:
+            with open(path, "rb") as f:
+                size = path.stat().st_size
+                self.send_response(200)
+                self.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+                self.send_header("Content-Length", str(size))
+                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(path.name, safe=""))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                while block := f.read(1 << 20):
+                    self.wfile.write(block)
+                    if time.time() - touched > 4:
+                        touched = time.time()
+                        outbox.touch(item_id)
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+            log.info("%s: %s %s download cut off", *label)
+            return
+        outbox.touch(item_id, sent=True)
+        log.info("%s: %s %s downloaded", *label)
 
     def spool_body(self):
         """Read the whole request to a temporary file, whether or not it gave a length."""
@@ -251,6 +316,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve():
     c = config()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", handlers=[
+        logging.handlers.RotatingFileHandler(DATA / "phone.log", maxBytes=1 << 18, backupCount=1, encoding="utf-8")])
     s = Server(("127.0.0.1", c["port"]), Handler)
     s.token = c["token"]
     s.serve_forever()

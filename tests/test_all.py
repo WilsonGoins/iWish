@@ -4,9 +4,10 @@ ROOT = Path(tempfile.mkdtemp(prefix="iwish-test-"))
 os.environ["IWISH_DATA"], os.environ["IWISH_DOWNLOADS"] = str(ROOT / "data"), str(ROOT / "dl")
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import atexit, shutil; atexit.register(shutil.rmtree, ROOT, True)
-import common, receiver, server, tailscale, win
+import common, outbox, receiver, server, tailscale, win
 from PIL import Image
 clip = []; receiver.to_clipboard = clip.append  # never touch the user's clipboard here
+alerts = []; outbox.alert = lambda n: alerts.append(n) or True  # or their phone
 
 class Net(unittest.TestCase):
     @classmethod
@@ -92,7 +93,7 @@ class Net(unittest.TestCase):
         self.assertEqual((sum(x.startswith("old") for x in left), sum(x.startswith("new") for x in left)), (0, 15))
     def test_old_items_get_ids(self):
         with open(common.INBOX, "a") as f: f.write('{"kind": "text", "text": "legacy", "time": 1}\n')
-        a = next(i for i in self.app.inbox() if i.get("text") == "legacy"); self.assertEqual(a["id"], next(i for i in self.app.inbox() if i.get("text") == "legacy")["id"])
+        a = next(i for i in self.app.inbox() if i.get("text") == "legacy"); self.assertEqual(a["from"], "iphone"); self.assertEqual(a["id"], next(i for i in self.app.inbox() if i.get("text") == "legacy")["id"])
     def test_many_at_once(self):
         n = len(self.app.inbox()); ts = [threading.Thread(target=self.send, args=(b"\xff\xd8\xff" + bytes([i]) * 9999, "image/jpeg")) for i in range(12)]
         [t.start() for t in ts]; [t.join() for t in ts]; new = self.app.inbox()[:-n or None]
@@ -121,5 +122,56 @@ class Net(unittest.TestCase):
             self.send(data); g = self.app.inbox()[0]; self.assertEqual((g["kind"], g["text"], g["title"], g["links"]), ("text", want, "A page", [want]))
         self.assertEqual(len(clip), 3)
         self.send(plistlib.dumps({"just": "settings"}, fmt=plistlib.FMT_BINARY)); self.assertEqual(self.app.inbox()[0]["kind"], "file")
+    def collect(self): return json.loads(self.req(self.rx, "GET", "/tok/outbox")[1])
+    def fetch(self, url): u = urllib.parse.urlsplit(url); return self.req(self.rx, "GET", u.path)
+    def item(self, i): return next(x for x in self.app.inbox() if x["id"] == i)
+    def newest(self, n=1): return [x["id"] for x in self.app.inbox()[:n]]
+    def age(self, ids, seconds): common.change_items(lambda items: [i.update(touched=i["touched"] - seconds) for i in items if i["id"] in ids])
+    def test_send_everything(self):
+        d = ROOT / "mine"; d.mkdir(exist_ok=True); pic, doc = d / "caf\u00e9 pic.png", d / "a b#1.pdf"; Image.new("RGB", (1200, 900), "teal").save(pic); doc.write_bytes(b"%PDF" + bytes(3 << 20))
+        self.app.add_files([pic, doc, doc]); self.assertIn("Folders", self.app.add_files([d])); draft = json.loads(self.req(self.ui, "POST", "/draft", "{}", {"X-Key": self.app.key})[1])["files"]
+        self.assertEqual([f["name"] for f in draft], [pic.name, doc.name]); self.assertEqual(self.api("image", id=draft[0]["id"])[0], 200)
+        alerts.clear(); self.assertEqual(self.act("send", text="hi \U0001f44b", files=[f["id"] for f in draft])[0], 200); self.assertEqual(alerts, [3]); ids = self.newest(3); self.assertEqual(self.app.drafted(), [])
+        self.assertEqual({self.item(i)["state"] for i in ids}, {"waiting"}); self.assertEqual({self.item(i)["from"] for i in ids}, {"pc"})
+        pic_id = next(i for i in ids if self.item(i).get("name") == pic.name); pic_bytes = pic.read_bytes(); pic.unlink()  # moved before the phone collects it
+        c = self.collect(); self.assertEqual((c["text"], len(c["photos"]), len(c["files"])), ("hi \U0001f44b", 1, 1)); self.assertEqual(self.item(ids[0])["state"], "sending")
+        again = self.collect(); self.assertEqual((again["photos"], again["files"], "text" in again), ([], [], False)); self.assertEqual(self.fetch(again["done"])[1], b"Still arriving")
+        self.assertEqual(self.fetch(c["photos"][0])[1], pic_bytes); self.assertEqual(self.fetch(c["files"][0])[1], doc.read_bytes())
+        self.assertEqual(self.fetch(c["done"])[1].decode(), "Text copied, 1 photo saved, 1 file saved"); self.assertEqual({self.item(i)["state"] for i in ids}, {"delivered"})
+        self.assertFalse(any((outbox.HELD / i).exists() for i in ids)); self.assertEqual(self.fetch(c["files"][0])[0], 404)
+        p = self.item(pic_id); self.assertEqual((p["available"], p["preview"]), (False, True)); self.assertEqual(self.api("image", id=pic_id)[0], 200); self.assertEqual(self.act("copy", id=pic_id)[0], 404)
+        self.assertEqual(self.fetch(self.collect()["done"])[1], b"Nothing new from your PC"); self.act("delete", ids=ids, files=True); self.assertTrue(doc.exists()); self.assertFalse((outbox.PREVIEWS / f"{pic_id}.webp").exists())
+    def test_not_collected(self):
+        before = json.loads(self.api("state")[1])["inbox"]; self.act("send", text="late"); i, = self.newest(); self.assertNotEqual(before, json.loads(self.api("state")[1])["inbox"]); self.age([i], outbox.WAIT + 1)
+        self.assertEqual(self.item(i)["state"], "failed"); self.assertNotIn("text", self.collect()); self.act("resend", ids=[i]); self.assertEqual(self.item(i)["state"], "waiting")
+        c = self.collect(); self.age([i], 30); c = self.collect(); self.assertEqual(c["text"], "late")  # a run that died is picked up by the next one
+        self.age([i], outbox.STALL + 1); self.assertEqual(self.item(i)["state"], "failed"); self.fetch(c["done"]); self.assertEqual(self.item(i)["state"], "delivered")
+    def test_incomplete_download_is_not_delivered(self):
+        f = ROOT / "x.zip"; f.write_bytes(b"PK"); (i,), _ = outbox.send(files=[(f, f)]); c = self.collect(); self.assertEqual(self.fetch(c["done"])[1], b"1 didn't arrive"); self.assertEqual(self.item(i)["state"], "failed")
+        self.act("resend", ids=[i]); self.act("delete", ids=[i]); self.assertEqual(self.collect()["files"], []); self.assertFalse((outbox.HELD / i).exists())
+    def test_expiry_reaches_the_window(self):
+        self.act("send", text="tick"); i, = self.newest(); self.app.inbox(); a = self.app.state()["inbox"]; self.app.expires = time.time() - 1; self.assertNotEqual(a, self.app.state()["inbox"]); common.remove_items([i])
+    def test_pasted_picture(self):
+        b = io.BytesIO(); Image.new("RGB", (50, 40), "red").save(b, "PNG"); self.assertEqual(self.req(self.ui, "POST", "/upload", b.getvalue(), {"X-Key": "no"})[0], 403)
+        s, r = self.req(self.ui, "POST", "/upload", b.getvalue(), {"X-Key": self.app.key, "X-Name": "..%5CShot.png"}); f, = json.loads(r)["files"]; self.assertEqual(f["name"], "Shot.png")
+        self.act("send", files=[f["id"]]); self.assertFalse((outbox.HELD / f["id"]).exists()); c = self.collect(); self.assertEqual(self.fetch(c["photos"][0])[1], b.getvalue()); self.fetch(c["done"])
+    def test_phone_log_has_no_content(self):
+        f = ROOT / "secret plan.txt"; f.write_text("s")
+        with self.assertLogs("iwish.phone") as logs: outbox.send("door code", [(f, f)]); c = self.collect(); self.fetch(c["files"][0]); self.fetch(c["done"])
+        out = "\n".join(logs.output); self.assertEqual(len(logs.output), 4); self.assertIn("given file, text", out); self.assertIn("1 file saved", out)
+        for private in ("secret", "door", "tok"): self.assertNotIn(private, out)
+    def test_outbox_is_private(self):
+        f = ROOT / "s.txt"; f.write_text("s"); (i,), _ = outbox.send(files=[(f, f)])
+        for path in ("/bad/outbox", f"/bad/get/{i}/s.txt", "/bad/done/x"): self.assertEqual(self.req(self.rx, "GET", path)[0], 404)
+        self.assertEqual(self.req(self.rx, "GET", f"/tok/get/{i}/s.txt")[0], 404); common.remove_items([i])  # only what a collection has handed out
+        self.send(b"%PDF-z"); got = self.app.inbox()[0]["id"]; self.assertEqual(self.req(self.rx, "GET", f"/tok/get/{got}/x")[0], 404); self.assertIn(common.config()["topic"].encode(), self.req(self.rx, "GET", "/tok/")[1])
+    def test_alert_says_nothing_private(self):
+        import inspect; seen = []; code = {}; exec(inspect.getsource(outbox).split("# ---- collecting")[0], code)
+        class R:
+            def close(self): pass
+        code["urllib"].request, real = type("U", (), {"Request": staticmethod(lambda *a: a), "urlopen": staticmethod(lambda r, timeout: seen.append(json.loads(r[1])) or R())}), code["urllib"].request
+        try: self.assertTrue(code["alert"](1))
+        finally: urllib.request = real
+        self.assertEqual({k: v for k, v in seen[0].items() if k != "topic"}, {"title": "iWish", "message": "1 item waiting", "priority": 4, "click": "shortcuts://run-shortcut?name=iWish%20Get"}); self.assertNotIn(common.config()["token"], json.dumps(seen))
     def test_names(self): self.assertEqual([common.safe_name(x) for x in ("con.txt", "a:b?.pdf", "", "../x")], ["_con.txt", "a_b_.pdf", "file", "x"])
 if __name__ == "__main__": unittest.main()

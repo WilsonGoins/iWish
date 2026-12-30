@@ -7,7 +7,7 @@ button,.pick{display:block;width:100%;box-sizing:border-box;text-align:center;fo
 <h1>Send to your PC</h1><p>Works on any network while Tailscale is on, on both your phone and your PC.</p>
 <textarea id="t" rows="3" placeholder="Paste text or a link"></textarea><button id="b">Send text</button>
 <label class="pick">Choose photos or files<input id="f" type="file" multiple></label><div id="s" role="status"></div>
-<h2>Add iWish to the Share menu</h2><p>You set this up once. After that, it's Share, then iWish. <b>Already have the shortcut?</b> Copy the address below and paste it over the old one in <b>Get Contents of URL</b>.</p>
+<p><a href="#get">Set up receiving from your PC</a></p><h2>Add iWish to the Share menu</h2><p>You set this up once. After that, it's Share, then iWish. <b>Already have the shortcut?</b> Copy the address below and paste it over the old one in <b>Get Contents of URL</b>.</p>
 <p>Your private address:</p><input id="u" type="text" readonly><button id="c">Copy address</button>
 <ol><li>Open the <b>Shortcuts</b> app, tap <b>+</b>, and rename the shortcut <b>iWish</b>.</li>
 <li>Add the action <b>Get Contents of URL</b>. Tap the empty <b>URL</b> space and paste your address as plain text.</li>
@@ -17,8 +17,30 @@ button,.pick{display:block;width:100%;box-sizing:border-box;text-align:center;fo
 <li>Add <b>Repeat with Each</b> and set its item to <b>Shortcut Input</b>. Drag <b>Get Contents of URL</b> so it sits between <b>Repeat with Each</b> and <b>End Repeat</b>.</li>
 <li>In the <b>File</b> row, choose <b>Repeat Item</b>. Check that the address is still plain text.</li>
 <li>The first time you share something, allow access to your PC's address.</li></ol>
+<h2 id="get">Get things from your PC</h2><p>You set this up once, in two parts. Afterwards, what you send from the PC arrives by itself.</p>
+<p><b>Part 1: the shortcut.</b> Your private address for receiving:</p><input id="g" type="text" readonly><button data-copy="g">Copy address</button>
+<ol><li>In <b>Shortcuts</b>, tap <b>+</b> and name the shortcut exactly <b>iWish Get</b>.</li>
+<li>Add <b>Get Contents of URL</b> and paste the address as plain text.</li>
+<li>Add <b>Get Dictionary Value</b>. Set the key to <b>text</b>. Type every key in lowercase; the keyboard may capitalize it.</li>
+<li>Add <b>If</b>, and set it to <b>Dictionary Value</b> <b>has any value</b>. Put <b>Copy to Clipboard</b> between <b>If</b> and <b>Otherwise</b>, and set it to copy that <b>Dictionary Value</b>.</li>
+<li>Below <b>End If</b>, add <b>Get Dictionary Value</b> with the key <b>photos</b>. Set the part after "in" to the <b>Contents of URL</b> from step 2.</li>
+<li>Add <b>Repeat with Each</b>, using that value. Inside it, put <b>Get Contents of URL</b> with <b>Repeat Item</b> as the URL, then <b>Save to Photo Album</b>.</li>
+<li>Below <b>End Repeat</b>, not inside the loop, add <b>Get Dictionary Value</b> with the key <b>files</b>, again in the <b>Contents of URL</b> from step 2. To pick it, tap the blue variable, then <b>Select Variable</b>.</li>
+<li>Add another <b>Repeat with Each</b>, using the <b>files</b> value. Inside it, put <b>Get Contents of URL</b> with <b>Repeat Item</b>, then <b>Save File</b>. Turn off <b>Ask Where to Save</b> and choose the <b>Shortcuts</b> folder in iCloud Drive. In other folders, saving may only work when you run the shortcut yourself.</li>
+<li>Below <b>End Repeat</b>, add <b>Get Dictionary Value</b> with the key <b>done</b>, in the <b>Contents of URL</b> from step 2. Then add <b>Get Contents of URL</b> with that value, and <b>Show Notification</b> with its result.</li>
+<li>Send some text, a photo and a file from the PC, and tap the shortcut within three minutes. Choose <b>Always Allow</b> for each question.</li></ol>
+<p><b>Part 2: make it automatic.</b> This needs iOS 27. The notification only says how many items are waiting, never what they are.</p><p>Your private topic:</p><input id="n" type="text" readonly value="%TOPIC%"><button data-copy="n">Copy topic</button>
+<ol><li>Install the free app <b>ntfy</b> from the App Store and allow notifications.</li>
+<li>In ntfy, tap <b>+</b>, paste the topic, and subscribe.</li>
+<li>Open <b>iWish Get</b> in Shortcuts, tap <b>Edit</b>, then <b>Automation</b>. Choose the trigger for receiving a notification, and pick the app <b>ntfy</b>.</li>
+<li>Turn off <b>Confirm Before Run</b> for the trigger.</li>
+<li>Tap the <b>info (i)</b> button, then <b>Privacy</b>, and turn on <b>Allow Running When Locked</b>.</li>
+<li>For fewer notifications, turn off <b>Notify</b> for the trigger. Keep notifications on for ntfy, because they start the shortcut.</li></ol>
+<p>If it doesn't start by itself, tap the notification, or run <b>iWish Get</b>, within three minutes. Photos and files sent while the iPhone is locked may need this.</p>
 <script>
-const $=i=>document.getElementById(i),url=location.origin+location.pathname.replace(/\/?$/,'/')+'send';$('u').value=url;
+if(location.hash==='#get')document.getElementById('get').scrollIntoView();
+const $=i=>document.getElementById(i),url=location.origin+location.pathname.replace(/\/?$/,'/')+'send';$('u').value=url;$('g').value=url.replace(/send$/,'outbox');
+for(const b of document.querySelectorAll('[data-copy]'))b.onclick=()=>{const i=$(b.dataset.copy);i.focus();i.setSelectionRange(0,999);b.textContent=document.execCommand('copy')?'Copied':'Press and hold it to copy'};
 $('c').onclick=()=>{$('u').focus();$('u').setSelectionRange(0,999);$('c').textContent=document.execCommand('copy')?'Copied':'Press and hold the address to copy it'};
 async function send(body,name){$('s').textContent='Sending…';try{const r=await fetch(url,{method:'POST',body,headers:name?{'X-Name':encodeURIComponent(name)}:{'Content-Type':'text/plain'}});$('s').textContent=await r.text();return r.ok}catch(e){$('s').textContent="Couldn't reach your PC. Check that it's awake and that Tailscale is on, on both devices.";return false}}
 $('b').onclick=async()=>{const v=$('t').value.trim();if(v&&await send(v))$('t').value=''};

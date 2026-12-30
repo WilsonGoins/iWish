@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>iWish</title>
 <style>
-:root{color-scheme:light dark;--bg:#f6f7f4;--side:#e9ede7;--card:#fff;--ink:#17231f;--dim:#5b6963;--line:#d5dcd5;--accent:#1f6f5c;--on:#fff;--soft:#dcebe4;--bad:#a5341f}
-@media(prefers-color-scheme:dark){:root{--bg:#141a18;--side:#1a2220;--card:#202a27;--ink:#e8efeb;--dim:#9caca5;--line:#33403b;--accent:#6cc7ae;--on:#0d1a16;--soft:#254038;--bad:#ff9c86}}
+:root{color-scheme:light dark;--bg:#f6f7f4;--side:#e9ede7;--card:#fff;--ink:#17231f;--dim:#5b6963;--line:#d5dcd5;--accent:#1f6f5c;--on:#fff;--soft:#dcebe4;--bad:#a5341f;--blue:#d9e6f7}
+@media(prefers-color-scheme:dark){:root{--bg:#141a18;--side:#1a2220;--card:#202a27;--ink:#e8efeb;--dim:#9caca5;--line:#33403b;--accent:#6cc7ae;--on:#0d1a16;--soft:#254038;--bad:#ff9c86;--blue:#27405f}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;height:100vh;display:flex;flex-direction:column;font:14px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
 button,input{font:inherit;color:inherit}
@@ -35,24 +35,32 @@ dialog label{display:block;margin-top:14px}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:22px;max-width:480px}dialog::backdrop{background:#0007}
 #qr{width:210px;background:#fff;border-radius:8px;display:block;margin:12px auto}.end{display:flex;justify-content:flex-end;margin-top:14px}
 #view{max-width:94vw;padding:10px}#view img{max-width:90vw;max-height:84vh;display:block}
+#from{max-width:860px;margin:12px auto 0;display:flex;gap:4px}#from button{border-color:transparent;background:none;color:var(--dim);font-size:12.5px;padding:3px 10px;border-radius:99px}#from button:hover{color:var(--ink)}#from button[aria-pressed=true]{background:var(--soft);color:var(--ink);font-weight:600}
+.src{display:inline-block;padding:0 7px;border-radius:99px;background:var(--side);margin-right:6px}.src.pc{background:var(--blue);color:var(--ink)}.bad{color:var(--bad)}
+#send{width:min(500px,92vw);max-width:none;border-radius:16px;box-shadow:0 18px 50px #0004;transition:opacity .18s,transform .18s,overlay .18s allow-discrete,display .18s allow-discrete;opacity:0;transform:translateY(8px) scale(.98)}#send[open]{opacity:1;transform:none}@starting-style{#send[open]{opacity:0;transform:translateY(8px) scale(.98)}}#send::backdrop{background:#0003}
+#send.over{outline:2px dashed var(--accent);outline-offset:-8px}#send a{color:var(--accent)}#send p{color:var(--dim);font-size:12.5px;margin:10px 0 0}
+#sendText{display:block;width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;resize:vertical;max-height:40vh}
+#chips{display:flex;flex-wrap:wrap;gap:8px;max-height:210px;overflow:auto}#chips:not(:empty){margin-top:10px}.chip{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;padding:5px 5px 5px 8px;max-width:100%}.chip img{width:44px;height:44px;object-fit:cover;border-radius:6px;margin-left:-3px}.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}.chip button{border:0;background:none;padding:3px 8px}
 @media(max-width:700px){.item{flex-wrap:wrap}.acts{max-width:none;justify-content:flex-start;width:100%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<header><div class="bar"><h1>iWish</h1><button id="folder">Open folder</button><button id="setup">Phone setup</button></div>
+<header><div class="bar"><h1>iWish</h1><button id="sendOpen" class="main">Send to iPhone</button><button id="folder">Open folder</button><button id="setup">Phone setup</button></div>
 <div class="bar"><div class="tabs" role="tablist" id="tabs"><button role="tab" data-k="all">All<span></span></button><button role="tab" data-k="text">Messages<span></span></button><button role="tab" data-k="photo">Photos<span></span></button><button role="tab" data-k="file">Files<span></span></button></div>
 <input id="q" type="search" placeholder="Search" aria-label="Search"></div>
 <div id="warn" role="alert" hidden>iWish isn't able to receive right now. Close this window and open it again.</div></header>
-<main><div id="list"></div></main>
+<main><div id="from" role="group" aria-label="Show items from"><button data-f="">Everything</button><button data-f="iphone">From iPhone</button><button data-f="pc">From PC</button></div><div id="list"></div></main>
 <div id="toast" role="status"></div>
 <dialog id="ph"><h2>Phone setup</h2><p id="wayText"></p><button id="wayBtn" class="main" hidden></button><img id="qr" alt="QR code for the phone page" hidden><p id="wayNote" style="color:var(--dim)" hidden></p><label><input type="checkbox" id="auto"> Always be ready to receive (starts when you sign in)</label><p style="color:var(--dim)">Anyone with this code can send things to this PC, so keep it to yourself.</p><div class="end"><button id="phNo">Close</button></div></dialog>
 <dialog id="del"><h2 id="delTitle"></h2><p id="delText"></p><label id="delFileRow"><input type="checkbox" id="delFiles"> <span id="delFileText"></span></label><div class="end" style="gap:8px"><button id="delNo">Cancel</button><button class="main" id="delYes">Remove</button></div></dialog>
+<dialog id="send" aria-labelledby="sendTitle"><h2 id="sendTitle">Send to iPhone</h2><textarea id="sendText" rows="4" placeholder="Type or paste text, a link or a screenshot, or drop files here" aria-label="Text to send"></textarea><div id="chips"></div>
+<p id="sendHint">Text goes to your iPhone's clipboard, photos and videos to Photos, and other files to Files.</p><p id="sendFirst" hidden>Your iPhone isn't set up to receive yet. <a href="#" id="sendSetup">Set it up</a></p><div class="end" style="gap:8px"><button id="sendPick" style="margin-right:auto">Add files</button><button id="sendNo">Cancel</button><button class="main" id="sendYes">Send</button></div></dialog>
 <dialog id="view"><img alt=""></dialog>
 <script>
 const $=i=>document.getElementById(i),KEY=new URLSearchParams(location.search).get('key');
-let misses=0,S={},kind='all',items=[],last=null,known=new Set,shown=[],fresh=new Set;
+let from='',states={},misses=0,S={},kind='all',items=[],last=null,known=new Set,shown=[],fresh=new Set;
 function el(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props))k in e&&k!=='style'?e[k]=v:e.setAttribute(k,v);e.append(...kids.filter(k=>k!=null));return e}
 async function get(path){const r=await fetch('/'+path,{headers:{'X-Key':KEY}});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
-async function act(name,body={},b){if(b)b.disabled=true;try{const r=await fetch('/'+name,{method:'POST',headers:{'X-Key':KEY},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);if(j.message)toast(j.message)}catch(e){toast(e.message)}finally{if(b)b.disabled=false}}
+async function act(name,body={},b){if(b)b.disabled=true;try{const r=await fetch('/'+name,{method:'POST',headers:{'X-Key':KEY},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);if(j.message)toast(j.message);return j}catch(e){toast(e.message)}finally{if(b)b.disabled=false}}
 let tt;function toast(m){$('toast').textContent=m;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),2800)}
 const btn=(label,name,body)=>el('button',{textContent:label,onclick:e=>act(name,body,e.currentTarget)});
 const size=n=>n>1e9?(n/1e9).toFixed(1)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':n?Math.max(1,Math.round(n/1e3))+' KB':'';
@@ -60,22 +68,28 @@ const src=(id,s)=>'/image?'+new URLSearchParams({id,size:s,key:KEY});
 const tab=x=>x.kind==='text'?'text':x.type==='file'?'file':'photo';
 const day=t=>new Date(t*1000).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric',year:'numeric'});
 function linked(x){const box=el('div',{className:'text'});let rest=x.text;for(const l of x.links){const i=rest.indexOf(l);if(i<0)continue;box.append(rest.slice(0,i),el('a',{href:'#',textContent:l,title:'Open in Chrome',onclick:e=>{e.preventDefault();act('open',{url:l})}}));rest=rest.slice(i+l.length)}box.append(rest);return box}
+const STATE={waiting:'Waiting for your iPhone',sending:'Sending',delivered:'Delivered',failed:'Not delivered'};
+function meta(x,...bits){const pc=x.from==='pc',m=el('div',{className:'meta'},el('span',{className:'src'+(pc?' pc':''),textContent:pc?'From PC':'From iPhone'}),bits.filter(Boolean).join(' · '));if(pc)m.append(' · ',el('span',{className:x.state==='failed'?'bad':'',textContent:STATE[x.state]}));return m}
 function row(x){const time=new Date(x.time*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),e=el('div',{className:'item'+(fresh.has(x.id)?' new':'')}),b=el('div',{className:'body'}),a=el('div',{className:'acts'});
- if(x.kind==='text'){if(x.title)b.append(el('div',{className:'name',title:x.title,style:'font-weight:600',textContent:x.title}));b.append(linked(x),el('div',{className:'meta',textContent:time}));a.append(btn('Copy','copy',{text:x.text}))}
- else{if(x.available&&x.type==='photo'){const i=el('img',{className:'thumb',src:src(x.id,480),alt:x.name,loading:'lazy',onclick:()=>{$('view').firstChild.src=src(x.id,2000);$('view').showModal()}});i.onerror=()=>i.remove();e.append(i)}
+ if(x.kind==='text'){if(x.title)b.append(el('div',{className:'name',title:x.title,style:'font-weight:600',textContent:x.title}));b.append(linked(x),meta(x,time));a.append(btn('Copy','copy',{text:x.text}))}
+ else{if(x.preview&&x.type==='photo'){const i=el('img',{className:'thumb',src:src(x.id,480),alt:x.name,loading:'lazy',onclick:()=>{$('view').firstChild.src=src(x.id,2000);$('view').showModal()}});i.onerror=()=>i.remove();e.append(i)}
   if(x.available&&x.type==='video')e.append(el('button',{className:'thumb play',textContent:'\u25B6',title:'Play video','aria-label':'Play '+x.name,onclick:()=>act('open',{id:x.id})}));
   const name=el('div',{className:'name',title:x.name});name.append(x.available&&x.type==='file'?el('a',{href:'#',textContent:x.name,title:'Open '+x.name,onclick:e=>{e.preventDefault();act('open',{id:x.id})}}):x.name);
-  b.append(name,el('div',{className:'meta',textContent:x.available?[time,size(x.size)].filter(Boolean).join(' · '):time+' · Moved or deleted'}));
+  b.append(name,meta(x,time,x.available?size(x.size):x.from==='pc'?(x.path?'Original moved or deleted':''):'Moved or deleted'));
   if(x.available)a.append(btn('Copy','copy',{id:x.id}))}
+ if(x.state==='failed')a.prepend(btn('Send again','resend',{ids:[x.id]}));
  a.append(el('button',{textContent:'Remove',onclick:()=>ask([x])}));e.append(b,a);return e}
-const WHAT={all:'items',text:'messages',photo:'photos',file:'files'};
-function paint(){const q=$('q').value.trim().toLowerCase(),hit=items.filter(x=>!q||((x.title||'')+' '+(x.text||x.name)).toLowerCase().includes(q));
+const WHAT={all:'items',text:'messages',photo:'photos',file:'files'},what=()=>WHAT[kind]+(from?from==='pc'?' from PC':' from iPhone':'');
+function paint(){const q=$('q').value.trim().toLowerCase(),hit=items.filter(x=>(!from||x.from===from)&&(!q||((x.title||'')+' '+(x.text||x.name)).toLowerCase().includes(q)));
+ for(const b of $('from').children)b.setAttribute('aria-pressed',b.dataset.f===from);$('from').hidden=!items.length;
  for(const b of $('tabs').children){const n=hit.filter(x=>b.dataset.k==='all'||tab(x)===b.dataset.k).length;b.setAttribute('aria-selected',b.dataset.k===kind);b.lastChild.textContent=n||''}
  const show=hit.filter(x=>kind==='all'||tab(x)===kind);shown=show;$('list').replaceChildren();let d='',box=$('list');
  for(const x of show){const k=day(x.time);if(k!==d){d=k;$('list').append(el('div',{className:'day',textContent:k===day(Date.now()/1000)?'Today':k}));box=kind==='photo'?el('div',{className:'grid'}):$('list');if(kind==='photo')$('list').append(box)}box.append(row(x))}
- if(show.length&&!q)$('list').append(el('button',{className:'clear',textContent:'Clear all '+WHAT[kind],onclick:()=>ask(shown,true)}));
- if(!show.length){const names={all:'Nothing here yet',text:'No messages yet',photo:'No photos yet',file:'No files yet'};$('list').append(el('div',{className:'empty'},el('h2',{textContent:q?'No matches':names[kind]}),q?null:el('p',{textContent:'On your iPhone, tap Share, then iWish. Messages and links are copied to your clipboard as they arrive. Photos and files are saved in Downloads › iWish.'}),q||items.length?null:el('button',{className:'main',textContent:'Phone setup',onclick:setup})))}}
-async function load(first){items=await get('inbox');const add=first?[]:items.filter(x=>!known.has(x.id));known=new Set(items.map(x=>x.id));for(const x of add)fresh.add(x.id);paint();
+ if(show.length&&!q)$('list').append(el('button',{className:'clear',textContent:'Clear all '+what(),onclick:()=>ask(shown,true)}));
+ if(!show.length){const names={all:'Nothing here yet',text:'No messages yet',photo:'No photos yet',file:'No files yet'};$('list').append(el('div',{className:'empty'},el('h2',{textContent:q?'No matches':from?(from==='pc'?'Nothing sent from this PC here':'Nothing from your iPhone here'):names[kind]}),q||from?null:el('p',{textContent:'On your iPhone, tap Share, then iWish. Messages and links are copied to your clipboard as they arrive. Photos and files are saved in Downloads › iWish.'}),q||items.length?null:el('button',{className:'main',textContent:'Phone setup',onclick:setup})))}}
+async function load(first){items=await get('inbox');const add=first?[]:items.filter(x=>!known.has(x.id)&&x.from!=='pc');known=new Set(items.map(x=>x.id));for(const x of add)fresh.add(x.id);paint();
+ const was=states;states=Object.fromEntries(items.filter(x=>x.state).map(x=>[x.id,x.state]));const turned=s=>items.some(x=>x.state===s&&was[x.id]&&was[x.id]!==s);
+ if(turned('failed'))toast("Your iPhone didn't collect it. Press Send again to retry");else if(turned('delivered'))toast('Delivered to your iPhone');
  if(add.length){const x=add[0];toast(add.length>1?add.length+' items arrived':x.kind==='text'?(x.copied?'Message arrived and copied to your clipboard':'Message arrived. Press Copy to copy it'):(tab(x)==='photo'?(x.type==='video'?'Video':'Photo'):'File')+' saved to Downloads › iWish')}}
 async function tick(){try{S=await get('state');misses=S.receiver?0:misses+1;$('warn').hidden=misses<4;if(S.inbox!==last){const first=last===null;last=S.inbox;await load(first)}}catch(e){}setTimeout(tick,1000)}
 let drawn='';
@@ -87,11 +101,25 @@ async function draw(){if(!$('ph').open)return;let t;try{t=await get('tailscale')
  const note=t.error||(ok&&!t.phone?"Your iPhone hasn't joined Tailscale yet. Install the Tailscale app on it and sign in with the same account.":'');$('wayNote').textContent=note;$('wayNote').hidden=!note;
  if(ok&&sig!==drawn)$('qr').src='/qr?key='+KEY;drawn=sig;clearTimeout(draw.t);draw.t=setTimeout(draw,2500)}
 function setup(){$('auto').checked=S.autostart;drawn='';$('ph').showModal();draw()}
-let doomed=[];function ask(xs,all){doomed=xs;const f=xs.filter(x=>x.kind==='file'&&x.available).length;$('delTitle').textContent=all?`Clear all ${WHAT[kind]}?`:'Remove this item?';
- $('delText').textContent=all?`This removes ${xs.length===1?'1 item':'all '+xs.length+' items'} from iWish and can't be undone.`:(xs[0].title||xs[0].text||xs[0].name).slice(0,120);$('delFileRow').hidden=!f;$('delFiles').checked=false;$('delYes').textContent=all?'Clear all':'Remove';
+let doomed=[];function ask(xs,all){doomed=xs;const f=xs.filter(x=>x.kind==='file'&&x.available&&x.from!=='pc').length;$('delTitle').textContent=all?`Clear all ${what()}?`:'Remove this item?';
+ $('delText').textContent=all?`This removes ${xs.length===1?'1 item':'all '+xs.length+' items'}${from?from==='pc'?' sent from this PC':' sent from your iPhone':''} from iWish and can't be undone.`:(xs[0].title||xs[0].text||xs[0].name).slice(0,120);$('delFileRow').hidden=!f;$('delFiles').checked=false;$('delYes').textContent=all?'Clear all':'Remove';
  $('delFileText').textContent=f===1?'Also move the file to the Recycle Bin':`Also move ${f} files to the Recycle Bin`;$('del').showModal()}
 $('delNo').onclick=()=>$('del').close();$('delYes').onclick=()=>{$('del').close();act('delete',{ids:doomed.map(x=>x.id),files:$('delFiles').checked})};
+let draft=[];
+function chips(j){if(j&&j.files)draft=j.files;$('chips').replaceChildren(...draft.map(f=>{const c=el('div',{className:'chip'});if(f.type==='photo'){const i=el('img',{src:src(f.id,160),alt:''});i.onerror=()=>i.remove();c.append(i)}c.append(el('span',{textContent:f.name,title:f.name}),el('button',{textContent:'\u2715',title:'Take out','aria-label':'Take out '+f.name,onclick:async()=>chips(await act('draft',{remove:[f.id]}))}));return c}));ready()}
+function ready(){$('sendYes').disabled=!draft.length&&!$('sendText').value.trim()}
+async function openSend(){$('sendFirst').hidden=S.linked!==false;$('sendHint').hidden=!$('sendFirst').hidden;$('send').showModal();$('sendText').focus();chips(await act('draft'))}
+async function dropDone(note){$('send').classList.remove('over');if(note)toast(note);chips(await act('draft'))}
+async function doSend(){if($('sendYes').disabled)return;$('sendYes').textContent='Sending\u2026';const j=await act('send',{text:$('sendText').value,files:draft.map(f=>f.id)},$('sendYes'));$('sendYes').textContent='Send';if(j){$('sendText').value='';draft=[];$('send').close()}}
+async function upload(f){const d=new Date,p=n=>String(n).padStart(2,'0'),name=f.name&&f.name!=='image.png'?f.name:`Screenshot ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;const r=await fetch('/upload',{method:'POST',headers:{'X-Key':KEY,'X-Name':encodeURIComponent(name)},body:f});chips(await r.json())}
+$('sendOpen').onclick=openSend;$('sendNo').onclick=()=>$('send').close();$('sendYes').onclick=doSend;$('sendText').oninput=ready;$('sendPick').onclick=async e=>chips(await act('pick',{},e.currentTarget));$('sendSetup').onclick=e=>{e.preventDefault();$('send').close();setup()};
+$('send').onclick=e=>{if(e.target===$('send')){const r=$('send').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('send').close()}};
+$('send').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))doSend()};
+$('send').onpaste=async e=>{const c=e.clipboardData,fs=[...c.files];if(!fs.length||c.types.includes('text/plain'))return;e.preventDefault();const j=await act('paste');if(j&&j.found)return chips(j);for(const f of fs)await upload(f)};
+for(const t of['dragover','drop'])addEventListener(t,e=>{e.preventDefault();if(!$('send').open&&e.dataTransfer)e.dataTransfer.dropEffect='none'});
+$('send').ondragenter=()=>$('send').classList.add('over');$('send').ondragleave=e=>{if(!$('send').contains(e.relatedTarget))$('send').classList.remove('over')};
+$('from').onclick=e=>{const b=e.target.closest('button');if(b){from=b.dataset.f;paint()}};
 $('folder').onclick=()=>act('folder');$('setup').onclick=setup;$('phNo').onclick=()=>$('ph').close();$('auto').onchange=e=>act('autostart',{on:e.target.checked});
 $('view').onclick=()=>$('view').close();$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){kind=b.dataset.k;paint()}};$('q').oninput=paint;
-if(location.hash==='#setup')setTimeout(setup,300);else if(location.hash)kind=location.hash.slice(1);tick();
+if(location.hash==='#setup')setTimeout(setup,300);else if(location.hash==='#send')setTimeout(openSend,300);else if(location.hash)kind=location.hash.slice(1);tick();
 </script></body></html>

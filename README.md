@@ -1,19 +1,24 @@
 # iWish
 
-Send photos, files, links and text from an iPhone to a Windows PC through the Share menu.
+Send photos, files, links and text between an iPhone and a Windows PC.
 
-![The iWish window, listing a link, a video, photos and a message, each with Copy and Remove buttons](docs/screenshot.png)
+![The iWish window, listing links, messages, photos and files, each labelled From iPhone or From PC](docs/screenshot.png)
 
-- Text and links are copied to the Windows clipboard as they arrive.
-- Photos, videos and files are saved in `Downloads\iWish`.
-- Transfers go through [Tailscale](https://tailscale.com), a private encrypted network between your own devices, so the phone and PC can be on different networks.
+| | To the PC | To the iPhone |
+|---|---|---|
+| How to send | **Share > iWish** | **Send to iPhone** in iWish, or right-click a file, then **Send to > iPhone (iWish)** |
+| Text and links | Windows clipboard | iPhone clipboard |
+| Photos and videos | `Downloads\iWish` | Photos |
+| Other files | `Downloads\iWish` | iCloud Drive |
 
-iWish receives only what you share. It does not read or sync your message history.
+Transfers go through [Tailscale](https://tailscale.com), a private encrypted network between your own devices, so the phone and PC can be on different networks.
+
+iWish transfers only what you send. It does not read or sync your message history.
 
 ## Requirements
 
 - Windows 11 and [Python 3.11](https://www.python.org/downloads/)
-- An iPhone with Apple's Shortcuts app
+- An iPhone with Apple's Shortcuts app. For items to arrive on the iPhone by themselves, it needs iOS 27 and the free [ntfy](https://ntfy.sh) app
 - Tailscale on both devices, signed in to the same account
 
 ## Install
@@ -35,13 +40,18 @@ This installs iWish in `%LOCALAPPDATA%\Programs\iWish`, adds it to the Desktop a
 3. Follow the steps on the page to create the **iWish** shortcut.
 4. Back in **Phone setup**, tick **Always be ready to receive** so iWish starts when you sign in.
 
-To send something, tap **Share**, then **iWish**. The [setup guide](docs/tailscale-setup.md) has more detail and troubleshooting.
+5. To send from the PC to the iPhone as well, follow **Get things from your PC** on the same page. It creates a second shortcut, **iWish Get**.
+
+The [setup guide](docs/tailscale-setup.md) has more detail and troubleshooting.
 
 ## Limits
 
+- The iPhone has three minutes to collect an item. After that, iWish shows **Not delivered** and a **Send again** button.
+- Photos and files sent while the iPhone is locked may not arrive until you unlock it and run **iWish Get**.
 - The PC must be awake, and Tailscale must be on at both ends.
-- Photos are usually named by date and time, because the shortcut does not send the original name.
-- The QR code contains a secret address. Keep it private: any device on your Tailscale network that has it can send to your PC.
+- Photos sent to the PC are usually named by date and time, because the shortcut does not send the original name.
+- The QR code contains a secret address, and so do both shortcuts. Keep them private: any device on your Tailscale network that has the address can send to your PC and collect what you send from it.
+- Alerts go through ntfy.sh, a public service. They say how many items are waiting, not what they are.
 
 ## Run the tests
 
