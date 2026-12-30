@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import common, outbox, receiver, server
 from PIL import Image
 receiver.to_clipboard = lambda t: None
-outbox.alert = lambda n: True
+outbox.alert = lambda n: ""
 common.config()
 if os.environ.get('IWISH_UI'): common.HERE = Path(os.environ['IWISH_UI'])
 if "empty" not in sys.argv:

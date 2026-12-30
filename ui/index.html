@@ -61,7 +61,7 @@ let from='',states={},misses=0,S={},kind='all',items=[],last=null,known=new Set,
 function el(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props))k in e&&k!=='style'?e[k]=v:e.setAttribute(k,v);e.append(...kids.filter(k=>k!=null));return e}
 async function get(path){const r=await fetch('/'+path,{headers:{'X-Key':KEY}});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 async function act(name,body={},b){if(b)b.disabled=true;try{const r=await fetch('/'+name,{method:'POST',headers:{'X-Key':KEY},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);if(j.message)toast(j.message);return j}catch(e){toast(e.message)}finally{if(b)b.disabled=false}}
-let tt;function toast(m){$('toast').textContent=m;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),2800)}
+let tt;function toast(m){$('toast').textContent=m;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),m.length>50?6000:2800)}
 const btn=(label,name,body)=>el('button',{textContent:label,onclick:e=>act(name,body,e.currentTarget)});
 const size=n=>n>1e9?(n/1e9).toFixed(1)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':n?Math.max(1,Math.round(n/1e3))+' KB':'';
 const src=(id,s)=>'/image?'+new URLSearchParams({id,size:s,key:KEY});

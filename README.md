@@ -47,7 +47,7 @@ The [setup guide](docs/tailscale-setup.md) has more detail and troubleshooting.
 ## Limits
 
 - The iPhone has three minutes to collect an item. After that, iWish shows **Not delivered** and a **Send again** button.
-- Photos and files sent while the iPhone is locked may not arrive until you unlock it and run **iWish Get**.
+- ntfy allows about 10 alerts to an iPhone in a burst, then 10 an hour, and skips the rest. iWish tells you when that happens, and you run **iWish Get** yourself.
 - The PC must be awake, and Tailscale must be on at both ends.
 - Photos sent to the PC are usually named by date and time, because the shortcut does not send the original name.
 - The QR code contains a secret address, and so do both shortcuts. Keep them private: any device on your Tailscale network that has the address can send to your PC and collect what you send from it.

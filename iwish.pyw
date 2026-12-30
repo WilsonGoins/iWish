@@ -26,11 +26,11 @@ def send(paths):
     if not files:
         return win.notify("Folders can't be sent. Zip the folder first.")
     try:
-        ids, alerted = outbox.send(files=[(p, p) for p in files])
+        ids, warning = outbox.send(files=[(p, p) for p in files])
     except OSError:
         return win.notify("iWish couldn't read that file.")
-    if not alerted:
-        win.notify("Couldn't alert your iPhone. Run the iWish Get shortcut on it now.")
+    if warning:
+        win.notify(warning + ".")
     while True:
         time.sleep(1)
         states = [outbox.state_of(i) for i in common.load_items() if i["id"] in ids]

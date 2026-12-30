@@ -19,6 +19,9 @@ STALL = 180  # seconds without progress before a started transfer counts as fail
 LEASE = 10  # seconds a second collection leaves a running one alone, so nothing is saved twice
 ALERTS = "https://ntfy.sh/"
 SHORTCUT = "iWish Get"
+# Since 2026-11-27 ntfy.sh silently skips iPhone alerts over these limits: (burst, seconds until one more is allowed)
+# for this PC, then for its topic. https://github.com/binwiederhier/ntfy/issues/2249
+LIMITS = ((5, 60), (10, 360))
 HELD, PREVIEWS = common.DATA / "outbox", common.DATA / "previews"
 log = logging.getLogger("iwish")
 
@@ -66,7 +69,7 @@ def hold(item, source):
 
 
 def send(text="", files=()):
-    """files: (path to read, path of the original or None). Returns the new ids and whether the phone was alerted."""
+    """files: (path to read, path of the original or None). Returns the new ids and a warning if the phone probably won't be alerted."""
     now, items = time.time(), []
     base = {"from": "pc", "state": "waiting"}
     try:
@@ -101,20 +104,37 @@ def resend(ids):
             i.update(state="waiting", touched=time.time(), sent=False)
         return len(chosen)
     count = common.change_items(change)
-    return alert(count) if count else True
+    return alert(count) if count else ""
+
+
+def allowance(now):
+    """Take one alert from ntfy's allowance. Returns the seconds until the next one if this will be skipped, or 0."""
+    store = common.DATA / "alerts.json"
+    with common.inbox_lock():
+        try:
+            last, left = json.loads(store.read_text("utf-8"))
+            left = [min(burst, n + max(0, now - last) / each) for n, (burst, each) in zip(left, LIMITS)]
+        except (OSError, ValueError):
+            left = [burst for burst, _ in LIMITS]
+        wait = max((1 - n) * each for n, (_, each) in zip(left, LIMITS))
+        store.write_text(json.dumps([now, left if wait > 0 else [n - 1 for n in left]]), "utf-8")
+    return max(0, wait)
 
 
 def alert(count):
-    """Tell the phone that something is waiting, not what it is."""
+    """Tell the phone that something is waiting, not what it is. Returns a warning if that probably won't work."""
     body = {"topic": common.config()["topic"], "title": "iWish", "message": f"{count} item{'s' * (count != 1)} waiting",
             "priority": 4, "click": "shortcuts://run-shortcut?name=" + SHORTCUT.replace(" ", "%20")}
     try:
         request = urllib.request.Request(ALERTS, json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "iWish"})
         urllib.request.urlopen(request, timeout=8).close()
-        return True
     except OSError as e:
         log.warning("could not alert the phone: %s", type(e).__name__)
-        return False
+        return "Couldn't alert your iPhone. Run iWish Get on it now"
+    if wait := allowance(time.time()):
+        minutes = int(wait // 60) + 1
+        return f"Run iWish Get on your iPhone. ntfy's alert limit is reached for about {minutes} minute{'s' * (minutes != 1)}"
+    return ""
 
 
 # ---- collecting ----------------------------------------------------------

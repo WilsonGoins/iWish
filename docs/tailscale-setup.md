@@ -36,7 +36,7 @@ Tailscale asks each device to sign in again after about 180 days. To prevent tha
 
 ## If something sent to the iPhone doesn't arrive
 
-- Run **iWish Get** yourself. If that works, check the topic in ntfy and the trigger in Part 2.
+- Run **iWish Get** yourself. If that works, you may have reached ntfy's limit of about 10 alerts an hour. Otherwise, check the topic in ntfy and the trigger in Part 2.
 - If the item stays on **Sending**, check that the last steps get the value for `done` and then open it.
 - If photos arrive but files don't, check that the second **Repeat with Each** uses the value for `files`, in lowercase, and that **Save File** uses the **Shortcuts** folder.
 - To see which steps the iPhone took, open `%LOCALAPPDATA%\iWish\phone.log`. It contains no names or contents.

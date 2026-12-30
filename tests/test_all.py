@@ -7,7 +7,7 @@ import atexit, shutil; atexit.register(shutil.rmtree, ROOT, True)
 import common, outbox, receiver, server, tailscale, win
 from PIL import Image
 clip = []; receiver.to_clipboard = clip.append  # never touch the user's clipboard here
-alerts = []; outbox.alert = lambda n: alerts.append(n) or True  # or their phone
+alerts = []; outbox.alert = lambda n: alerts.append(n) or ""  # or their phone
 
 class Net(unittest.TestCase):
     @classmethod
@@ -160,6 +160,11 @@ class Net(unittest.TestCase):
         with self.assertLogs("iwish.phone") as logs: outbox.send("door code", [(f, f)]); c = self.collect(); self.fetch(c["files"][0]); self.fetch(c["done"])
         out = "\n".join(logs.output); self.assertEqual(len(logs.output), 4); self.assertIn("given file, text", out); self.assertIn("1 file saved", out)
         for private in ("secret", "door", "tok"): self.assertNotIn(private, out)
+    def test_alert_limit(self):
+        (common.DATA / "alerts.json").unlink(missing_ok=True); t = 1e9; ok = lambda s: outbox.allowance(t + s) == 0
+        self.assertEqual([ok(i) for i in range(6)], [True] * 5 + [False]); self.assertTrue(ok(66))  # five at once, then one a minute
+        self.assertEqual([ok(130 + 61 * i) for i in range(7)], [True] * 5 + [False] * 2)  # ten in all, then one every six minutes
+        self.assertTrue(0 < outbox.allowance(t + 500) <= 360); self.assertTrue(ok(9999)); (common.DATA / "alerts.json").unlink()
     def test_outbox_is_private(self):
         f = ROOT / "s.txt"; f.write_text("s"); (i,), _ = outbox.send(files=[(f, f)])
         for path in ("/bad/outbox", f"/bad/get/{i}/s.txt", "/bad/done/x"): self.assertEqual(self.req(self.rx, "GET", path)[0], 404)
@@ -170,7 +175,7 @@ class Net(unittest.TestCase):
         class R:
             def close(self): pass
         code["urllib"].request, real = type("U", (), {"Request": staticmethod(lambda *a: a), "urlopen": staticmethod(lambda r, timeout: seen.append(json.loads(r[1])) or R())}), code["urllib"].request
-        try: self.assertTrue(code["alert"](1))
+        try: self.assertEqual(code["alert"](1), "")
         finally: urllib.request = real
         self.assertEqual({k: v for k, v in seen[0].items() if k != "topic"}, {"title": "iWish", "message": "1 item waiting", "priority": 4, "click": "shortcuts://run-shortcut?name=iWish%20Get"}); self.assertNotIn(common.config()["token"], json.dumps(seen))
     def test_names(self): self.assertEqual([common.safe_name(x) for x in ("con.txt", "a:b?.pdf", "", "../x")], ["_con.txt", "a_b_.pdf", "file", "x"])

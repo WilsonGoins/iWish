@@ -204,16 +204,12 @@ class App:
     def do_send(self, b):
         with self.draft_lock:
             chosen = {k: self.draft[k] for k in b.get("files", []) if k in self.draft}
-        _, alerted = outbox.send(b.get("text", ""), [(d["path"], d["original"]) for d in chosen.values()])
+        _, warning = outbox.send(b.get("text", ""), [(d["path"], d["original"]) for d in chosen.values()])
         self.drop_draft(chosen)
-        return {"message": self.sent_message(alerted)}
+        return {"message": warning or "Sending to your iPhone"}
 
     def do_resend(self, b):
-        return {"message": self.sent_message(outbox.resend(b["ids"]))}
-
-    @staticmethod
-    def sent_message(alerted):
-        return "Sending to your iPhone" if alerted else "Couldn't alert your iPhone. Run the iWish Get shortcut on it now"
+        return {"message": outbox.resend(b["ids"]) or "Sending to your iPhone"}
 
     def do_connect(self, b):
         tailscale.connect(common.config()["port"], win.open_path)
