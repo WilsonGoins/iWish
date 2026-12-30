@@ -1,7 +1,10 @@
 # iWish
 
 Windows app that receives one-off items from the user's iPhone over Tailscale: the user taps Share > iWish, and it lands on this PC.
-Real folder: `C:\Users\HP\iWish`; `~/dev/iWish` is a symlink. Runs on Windows Python 3.11 in `.venv`, not in WSL.
+The project is here, in `~/dev/repos/iWish` (the user wants it here, not under `C:\Users\HP`). Windows runs an **installed copy** in `%LOCALAPPDATA%\Programs\iWish`,
+so iWish keeps working when WSL isn't running. Edit here, never there, then install:
+
+`cd ~/dev/repos/iWish && py.exe -3.11 "$(wslpath -w install.py)"` (copies the files, updates libraries and shortcuts, taskbar pin included, and restarts iWish)
 
 ## What the user wants (decided 2026-12-30)
 
@@ -28,8 +31,7 @@ Real folder: `C:\Users\HP\iWish`; `~/dev/iWish` is a symlink. Runs on Windows Py
 
 ## Testing
 
-- `.venv/Scripts/python.exe -W ignore tests/test_all.py` (never touches the clipboard); `tests/check_pc.py clipboard` (does, then restores text); `tests/demo.py <url file>` for screenshots.
-- After changing `receiver.py`, end the process on port 8737 and reopen iWish.
+- From this folder: `/mnt/c/Users/HP/AppData/Local/Programs/iWish/.venv/Scripts/python.exe -W ignore tests/test_all.py` tests this folder's code (never touches the clipboard); `tests/check_pc.py clipboard` (does, then restores text); `tests/demo.py <url file>` for screenshots.
 - Never print the user's real messages or the token into a session or a note.
 
 ## Git

@@ -1,43 +1,67 @@
-"""Draws the icon and puts iWish on the Desktop and in the Start menu. Safe to run again."""
+"""Installs iWish on Windows from this folder, or updates it, and restarts it. Safe to run again.
+
+From WSL:  cd ~/dev/repos/iWish && py.exe -3.11 "$(wslpath -w install.py)"
+
+Windows runs the installed copy, not this folder, so iWish keeps working when WSL isn't running.
+"""
+import os
+import shutil
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import win
-from common import HERE
+
+SOURCE = Path(__file__).resolve().parent
+APP = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "iWish"
+FILES = ["common.py", "install.py", "iwish.ico", "iwish.pyw", "receiver.py", "requirements.txt", "server.py", "tailscale.py", "win.py",
+         "ui/index.html", "ui/phone.html"]
+ROAMING = Path(os.environ["APPDATA"])
+STARTUP = ROAMING / "Microsoft/Windows/Start Menu/Programs/Startup/iWish receiver.lnk"
+PIN = ROAMING / "Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar/iWish.lnk"
+
+
+def powershell(script):
+    return subprocess.run(["powershell.exe", "-NoProfile", "-Command", script], check=True, capture_output=True, text=True,
+                          cwd=os.environ["SystemRoot"], creationflags=0x08000000).stdout
 
 
 def shortcut(path, args=""):
     def q(s):
         return "'" + str(s).replace("'", "''") + "'"
-    script = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut({q(path)});"
-              f"$s.TargetPath={q(HERE / '.venv/Scripts/pythonw.exe')};"
-              f"$s.Arguments={q(chr(34) + str(HERE / 'iwish.pyw') + chr(34) + ' ' + args)};"
-              f"$s.WorkingDirectory={q(HERE)};$s.IconLocation={q(HERE / 'iwish.ico')};$s.Save()")
-    subprocess.run(["powershell.exe", "-NoProfile", "-Command", script], check=True, creationflags=0x08000000)
+    powershell(f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut({q(path)});"
+               f"$s.TargetPath={q(APP / '.venv/Scripts/pythonw.exe')};"
+               f"$s.Arguments={q(chr(34) + str(APP / 'iwish.pyw') + chr(34) + ' ' + args)};"
+               f"$s.WorkingDirectory={q(APP)};$s.IconLocation={q(APP / 'iwish.ico')};$s.Save()")
 
 
-def icon():
-    import math
-
-    from PIL import Image, ImageDraw
-    n = 1024
-    img = Image.new("RGBA", (n, n))
-    d = ImageDraw.Draw(img)
-    d.ellipse((60, 90, 964, 850), fill="#1f6f5c")
-    d.polygon([(200, 700), (150, 950), (430, 820)], fill="#1f6f5c")
-    pts = []
-    for i in range(8):
-        r, a = (290 if i % 2 == 0 else 85), math.pi * i / 4 - math.pi / 2
-        pts.append((512 + r * math.cos(a), 470 + r * math.sin(a)))
-    d.polygon(pts, fill="#ffd166")
-    img.resize((256, 256), Image.LANCZOS).save(HERE / "iwish.ico", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
+def main():
+    python = APP / ".venv/Scripts/python.exe"
+    wanted = (SOURCE / "requirements.txt").read_text()
+    stamp = APP / ".venv/installed.txt"
+    if not stamp.exists() or stamp.read_text() != wanted:  # slow part first, while the old copy keeps running
+        print("installing libraries")
+        APP.mkdir(parents=True, exist_ok=True)
+        subprocess.run([sys.executable, "-m", "venv", str(APP / ".venv")], check=True, cwd=APP)
+        subprocess.run([str(python), "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", str(SOURCE / "requirements.txt")], check=True, cwd=APP)
+        stamp.write_text(wanted)
+    powershell("Get-CimInstance Win32_Process | ? {$_.Name -like 'python*' -and $_.CommandLine -match 'iWish\\\\(iwish\\.pyw|receiver\\.py)'} | "
+               "% {Stop-Process -Id $_.ProcessId -Force -EA 0}")
+    time.sleep(1)
+    for name in FILES:
+        (APP / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(SOURCE / name, APP / name)
+    desktop, programs = powershell("[Environment]::GetFolderPath('Desktop');[Environment]::GetFolderPath('Programs')").split("\n")[:2]
+    links = [Path(desktop.strip()) / "iWish.lnk", Path(programs.strip()) / "iWish.lnk"] + ([PIN] if PIN.exists() else [])
+    for link in links:
+        shortcut(link)
+        win.tag_shortcut(link, "iWish")  # same id as the window, so pins keep the icon
+    if STARTUP.exists():
+        shortcut(STARTUP, "--receiver")
+    os.startfile(str(links[1]))
+    print("installed in", APP)
 
 
 if __name__ == "__main__":
-    icon()
-    ps = "[Environment]::GetFolderPath('Desktop');[Environment]::GetFolderPath('Programs')"
-    out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True, check=True).stdout
-    for folder in out.split("\n")[:2]:
-        shortcut(Path(folder.strip()) / "iWish.lnk")
-        win.tag_shortcut(Path(folder.strip()) / "iWish.lnk", "iWish")  # same id as the window, so pins keep the icon
-        print("added", Path(folder.strip()) / "iWish.lnk")
+    main()

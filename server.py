@@ -20,6 +20,7 @@ import qrcode.image.svg
 from PIL import Image, ImageOps
 
 import common
+import install
 import tailscale
 import win
 from common import find_urls, kind_of
@@ -40,7 +41,7 @@ class App:
     def state(self):
         info = common.INBOX.stat() if common.INBOX.exists() else None
         return {"inbox": f"{info.st_mtime_ns}-{info.st_size}" if info else "",
-                "receiver": receiver_up(common.config()["port"]), "autostart": startup_link().exists()}
+                "receiver": receiver_up(common.config()["port"]), "autostart": install.STARTUP.exists()}
 
     def inbox(self):
         items = common.load_items()
@@ -165,16 +166,11 @@ def receiver_up(port):
         return False
 
 
-def startup_link():
-    return Path.home() / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/iWish receiver.lnk"
-
-
 def set_autostart(on):
     if not on:
-        startup_link().unlink(missing_ok=True)
+        install.STARTUP.unlink(missing_ok=True)
         return
-    from install import shortcut
-    shortcut(startup_link(), "--receiver")
+    install.shortcut(install.STARTUP, "--receiver")
 
 
 class Handler(BaseHTTPRequestHandler):
