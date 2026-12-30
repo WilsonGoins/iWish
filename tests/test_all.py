@@ -36,6 +36,12 @@ class Net(unittest.TestCase):
         try: self.assertEqual(self.act("open", url="www.a.example/x")[0], 200); self.act("open", url="https://b.example"); self.act("open", url="javascript:alert(1)")
         finally: win.open_web = real
         self.assertEqual(opened, ["https://www.a.example/x", "https://b.example", "https://javascript:alert(1)"])  # never anything but a web address
+    def test_opening_files(self):
+        opened, shown = [], []; real, win.open_path, win.reveal = (win.open_path, win.reveal), opened.append, shown.append
+        try:
+            for name in ("a.pdf", "setup.exe"): self.req(self.rx, "POST", "/tok/send", b"x", {"X-Name": name}); self.assertEqual(self.act("open", id=self.app.inbox()[0]["id"])[0], 200)
+        finally: win.open_path, win.reveal = real
+        self.assertEqual(([p.name for p in opened], [p.name for p in shown]), (["a.pdf"], ["setup.exe"]))  # programs are never run
     def test_photo_views(self):
         b = io.BytesIO(); Image.new("RGB", (1200, 900), "teal").save(b, "HEIF"); self.send(b.getvalue(), "image/heic"); g = self.app.inbox()[0]
         self.assertEqual((g["type"], Path(g["path"]).suffix), ("photo", ".heic"))
