@@ -1,26 +1,33 @@
-# Tailscale setup for iWish
+# Set up iWish with Tailscale
 
-Lets the iPhone send to the laptop from any network, encrypted. About 10-15 minutes, once. (Written 2026-12-30; done and confirmed on the real devices the same day.)
+Tailscale lets the iPhone reach the PC from any network over an encrypted connection. You do this once.
 
-## On the laptop
-1. Open iWish > **Phone setup** > **Get Tailscale**. Download and run the installer; approve the Windows prompt.
-2. Click the Tailscale icon near the clock (maybe behind the **^** arrow) and choose **Log in**. Sign in with Google, Apple or Microsoft. Remember which one.
-3. Back in **Phone setup**, click **Turn on the link**. If a web page opens, allow HTTPS. A QR code appears when it's ready.
+## On the PC
+
+1. Open iWish and choose **Phone setup** > **Get Tailscale**. Download and run the installer.
+2. Click the Tailscale icon near the clock (it may be behind the **^** arrow), choose **Log in**, and sign in.
+3. Return to **Phone setup** and click **Turn on the link**. If a web page opens, allow HTTPS. A QR code appears when the link is ready.
 
 ## On the iPhone
-4. Install **Tailscale** from the App Store. Open it, tap **Get Started**, allow the VPN configuration, and log in with the **same account**.
-5. With Tailscale on, scan the QR code in iWish. Tap **Copy address** on the page. It starts with `https://` and contains `.ts.net`.
-6. Shortcuts > iWish > edit. In **Get Contents of URL**, delete the old address and paste the new one as plain text. Change nothing else.
-7. Share a photo. If asked, allow access to the new address. The first try can take several seconds.
 
-## The real test
-8. Turn off Wi-Fi on the iPhone so it uses cellular, then share a text and a photo.
+4. Install **Tailscale** from the App Store. Open it, allow the VPN configuration, and log in with the same account.
+5. With Tailscale on, scan the QR code in iWish.
+6. Tap **Copy address**, then follow the steps on the page to create the shortcut. Paste the address as plain text, not as a variable.
+7. Share a photo to iWish. If the iPhone asks, allow access to the address. The first try can take several seconds.
 
-## Recommended afterwards (key expiry was turned off for both devices on 2026-12-30)
-- At https://login.tailscale.com/admin/machines, open the **...** menu for each device and choose **Disable Key Expiry**. Otherwise each one needs a new sign-in about every 180 days.
-- The laptop must still be awake.
+To check that it works away from home, turn off Wi-Fi on the iPhone and share something over cellular.
 
-## If it doesn't work
+## Keep it working
+
+Tailscale asks each device to sign in again after about 180 days. To prevent that, open the [Machines page](https://login.tailscale.com/admin/machines), then the **...** menu for each device, and choose **Disable key expiry**.
+
+## If nothing arrives
+
+- Check that the PC is awake.
 - Check that Tailscale says Connected on both devices and that both use the same account.
-- "Turn on the link" does this: `tailscale serve --bg 8737`. See its state with `tailscale serve status`; undo it with `tailscale serve reset`.
-- Certificates make the laptop's Tailscale name (such as `wilson-laptop.<random>.ts.net`) publicly listed. The name alone gives no access. To hide it, rename the machine in Tailscale before step 3.
+- Run `tailscale serve status` on the PC. It should list port 8737. If it doesn't, run `tailscale serve --bg 8737`.
+- If you replaced the address in the shortcut, check that it is plain text and that the **File** row still says **Repeat Item**.
+
+## Privacy
+
+Turning on HTTPS publishes the PC's Tailscale name in a public certificate log. The name alone gives no access. To keep it generic, rename the PC in Tailscale before step 3.

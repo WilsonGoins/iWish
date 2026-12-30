@@ -38,5 +38,6 @@ so iWish keeps working when WSL isn't running. Edit here, never there, then inst
 
 ## Git
 
-- Local repository, branch `main` (started 2026-12-30). The user publishes it to a private GitHub repository from VS Code; don't push it yourself.
+- Branch `main`, on a **public** GitHub repository (since 2026-12-30). The user pushes from VS Code; don't push it yourself. Keep personal details, device names and addresses out of every file and commit message.
+- `README.md` and `docs/` are for other people: keep them brief and free of the user's own setup.
 - `config.json` and `inbox.jsonl` hold private data. They live outside this folder and are git-ignored; keep it that way.
