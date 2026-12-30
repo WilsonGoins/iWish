@@ -22,7 +22,7 @@ so iWish keeps working when WSL isn't running. Edit here, never there, then inst
 
 - **Sending** (`outbox.py`): items wait in the list with `from: pc` and a `state`. The phone's shortcut **iWish Get** reads `/<token>/outbox`, downloads each file from `/get/`, then opens `/done/<batch>`, which marks them delivered.
   Failing is worked out from the time (`state_of`), not recorded. An alert through ntfy.sh (the user agreed to a free service) says only "1 item waiting"; on iOS 27 that notification starts the shortcut.
-  Confirmed on the user's iPhone (2026-12-30): text arrives by itself locked or unlocked, photos and files unlocked. Locked photos and files were only tested with alerts that ntfy had skipped, so that is still unknown.
+  Confirmed on the user's iPhone (2026-12-30): text arrives by itself locked or unlocked, photos and files unlocked. Locked photos and files were only tested with alerts that ntfy had skipped, so that is still unknown: test one photo and one PDF in a single Send, phone locked, with the allowance full (an hour without sends).
   ntfy skips iPhone alerts over its limits (`LIMITS`; they explained 18 of 18 logged results). iWish counts and warns; the user chose this over the Bark app or paying. Don't send test alerts freely, they use up the user's allowance.
   Sent items point to the user's own files, so removing one must never recycle its file.
 - `%LOCALAPPDATA%\iWish\phone.log` shows each step the phone's shortcut took (asked, downloaded, finished), without names or contents. Read it first when something doesn't arrive.
