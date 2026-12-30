@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>iWish</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f4;--side:#e9ede7;--card:#fff;--ink:#17231f;--dim:#5b6963;--line:#d5dcd5;--accent:#1f6f5c;--on:#fff;--soft:#dcebe4;--bad:#a5341f;--mine:#e4efe9}
+@media(prefers-color-scheme:dark){:root{--bg:#141a18;--side:#1a2220;--card:#202a27;--ink:#e8efeb;--dim:#9caca5;--line:#33403b;--accent:#6cc7ae;--on:#0d1a16;--soft:#254038;--bad:#ff9c86;--mine:#22352f}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100vh;display:grid;grid-template-columns:270px 1fr;font:14px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:7px;padding:5px 11px}
+button:hover{border-color:var(--accent)}button.main{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+aside{background:var(--side);display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+.top{padding:16px 14px 12px}.top h1{font-size:21px;margin:0 0 10px;letter-spacing:-.01em}
+#sync{width:100%;padding:8px}#when{color:var(--dim);font-size:12.5px;margin-top:7px}
+nav{overflow:auto;flex:1;padding:0 8px 8px}
+.chat{display:flex;gap:8px;width:100%;text-align:left;border:0;background:none;padding:8px 9px;border-radius:7px}
+.chat span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat .n{color:var(--dim);font-size:12.5px}
+.chat[aria-current=true]{background:var(--accent);color:var(--on)}.chat[aria-current=true] .n{color:inherit}
+.foot{padding:10px 14px;border-top:1px solid var(--line);display:flex;gap:8px}.foot button{flex:1}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+header{display:flex;flex-wrap:wrap;gap:10px;padding:14px 20px;border-bottom:1px solid var(--line);align-items:center}
+.tabs{display:flex;gap:2px;background:var(--side);padding:3px;border-radius:9px}.tabs button{border:0;background:none;padding:5px 12px}
+.tabs button[aria-selected=true]{background:var(--card);font-weight:600;box-shadow:0 1px 2px #0002}
+#q{flex:1;min-width:150px;padding:7px 11px;border:1px solid var(--line);border-radius:7px;background:var(--card)}
+select{padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--card)}
+#list{flex:1;overflow:auto;padding:6px 20px 30px}
+.day{font-weight:600;margin:18px 0 8px}
+.msg{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 13px;margin:0 0 8px;max-width:820px}.msg.me{background:var(--mine)}
+.who{display:flex;gap:8px;align-items:baseline;color:var(--dim);font-size:12.5px;margin-bottom:3px}.who b{color:var(--ink);font-size:13.5px}.who time{margin-left:auto;white-space:nowrap}
+.row{display:flex;gap:12px;align-items:flex-start}.text{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.link{display:flex;gap:7px;align-items:center;margin-top:7px;padding:6px 6px 6px 11px;border-radius:7px;background:var(--soft)}.link span,.file .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px}
+.file img{max-width:230px;max-height:190px;min-width:60px;min-height:40px;border-radius:6px;display:block;cursor:zoom-in;background:var(--side)}.file .name{min-width:110px}.file small{color:var(--dim);display:block}
+.empty{max-width:520px;margin:9vh auto;}.empty h2,dialog h2{font-size:20px;margin:0 0 8px}.empty p{margin:0 0 12px}.empty li{margin:6px 0}
+#bar{padding:11px 20px;background:var(--soft);border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}#bar.bad{color:var(--bad);background:var(--card)}
+#bar div{flex:1}progress{width:100%;accent-color:var(--accent);display:block;margin-top:5px}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .15s;max-width:80vw}#toast.on{opacity:1}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:22px;max-width:520px}dialog::backdrop{background:#0007}
+dialog input[type=password]{width:100%;padding:9px;margin:4px 0 12px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}dialog .end{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+#qr{width:210px;background:#fff;border-radius:8px;display:block;margin:12px auto}#view{max-width:94vw;padding:10px}#view img{max-width:90vw;max-height:84vh;display:block}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<aside><div class="top"><h1>iWish</h1><button id="sync" class="main">Sync iPhone</button><div id="when"></div></div>
+<nav id="chats" aria-label="Conversations"></nav>
+<div class="foot"><button id="setup">Phone setup</button><button id="folder">Downloads</button></div></aside>
+<main><div id="bar" hidden role="status"><div><span id="barText"></span><progress id="prog" max="100"></progress></div><button id="cancel">Cancel</button></div>
+<header><div class="tabs" role="tablist" id="tabs"><button role="tab" data-k="all">Messages</button><button role="tab" data-k="links">Links</button><button role="tab" data-k="photos">Photos</button><button role="tab" data-k="files">Files</button><button role="tab" data-k="inbox">Sent from phone</button></div>
+<input id="q" type="search" placeholder="Search" aria-label="Search"><select id="hours" aria-label="How far back"><option value="24">Last 24 hours</option><option value="168">Last 7 days</option><option value="720">Last 30 days</option><option value="8760">Last year</option><option value="0">All time</option></select></header>
+<div id="list"></div></main>
+<div id="toast" role="status"></div>
+<dialog id="pw"><form method="dialog"><h2 id="pwTitle"></h2><p id="pwText"></p><label>Backup password<input type="password" id="p1" autocomplete="off"></label><label id="p2l">Type it again<input type="password" id="p2" autocomplete="off"></label><div id="pwErr" style="color:var(--bad)"></div><div class="end"><button type="button" id="pwNo">Cancel</button><button class="main" id="pwYes" type="button">Continue</button></div></form></dialog>
+<dialog id="ph"><h2>Send things from your phone</h2><p>Scan this with your iPhone's camera while it's on the same Wi-Fi as this PC. The page lets you send right away, and shows how to add iWish to the Share menu.</p><img id="qr" alt="QR code for the phone page"><p><button id="qrIp">Page didn't open? Try the other code</button></p><label><input type="checkbox" id="auto"> Receive even when iWish is closed (starts when you sign in)</label><p id="rx" style="color:var(--bad)" hidden>The receiver isn't running. Close iWish and open it again.</p><p style="color:var(--dim)">Anyone with this code can send files to this PC, so keep it to yourself.</p><div class="end"><button id="phNo">Close</button></div></dialog>
+<dialog id="view"><img alt=""></dialog>
+<script>
+const $=i=>document.getElementById(i),KEY=new URLSearchParams(location.search).get('key');
+let S={},kind='all',chat=0,next=null,seq=0,lastSync='',lastInbox=null;
+function el(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props))k in e?e[k]=v:e.setAttribute(k,v);e.append(...kids.filter(k=>k!=null));return e}
+async function get(path,params={}){const r=await fetch('/'+path+'?'+new URLSearchParams(params),{headers:{'X-Key':KEY}});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+async function act(name,body={},btn){if(btn)btn.disabled=true;try{const r=await fetch('/'+name,{method:'POST',headers:{'X-Key':KEY},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);if(j.message)toast(j.message);return j}catch(e){toast(e.message)}finally{if(btn)btn.disabled=false}}
+let tt;function toast(m){$('toast').textContent=m;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),2600)}
+const btn=(label,name,body,title)=>el('button',{textContent:label,title:title||'',onclick:e=>act(name,body,e.currentTarget)});
+const size=n=>n>1e9?(n/1e9).toFixed(1)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':n?Math.max(1,Math.round(n/1e3))+' KB':'';
+const img=(ref,s)=>'/image?'+new URLSearchParams({ref,size:s,key:KEY});
+function linkRow(u){return el('div',{className:'link'},el('span',{textContent:u,title:u}),btn('Copy link','copy',{text:u}),btn('Open','open',{url:u}))}
+function fileRow(f,ref,fromPhone){const box=el('div',{className:'file'});
+ if(f.kind==='photo'&&f.available){const i=el('img',{src:img(ref,480),alt:f.name,loading:'lazy',onclick:()=>{$('view').firstChild.src=img(ref,2000);$('view').showModal()}});i.onerror=()=>i.remove();box.append(i)}
+ box.append(el('div',{className:'name',title:f.name},f.name,el('small',{textContent:f.available?size(f.size):fromPhone?'Moved or deleted':'Not on this PC. It may be stored only in iCloud: open it on your iPhone, then sync'})));
+ if(f.available){box.append(btn('Copy','copy',{ref}),btn(fromPhone?'Show in folder':'Download','save',{ref}));
+ if(!fromPhone&&/\.hei[cf]$/i.test(f.name))box.append(btn('Download as JPG','save',{ref,jpg:true}));box.append(btn('Open','open',{ref}))}return box}
+function card(m){const phone=kind==='inbox';const c=el('div',{className:'msg'+(m.me?' me':'')});
+ const d=new Date(m.time*1000);const where=m.chat&&m.chat!==m.from?(m.me?'to ':'in ')+m.chat:'';
+ c.append(el('div',{className:'who'},el('b',{textContent:phone?'From your phone':m.from}),el('span',{textContent:where}),el('time',{textContent:d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})})));
+ if(m.text)c.append(el('div',{className:'row'},el('div',{className:'text',textContent:m.text}),btn('Copy','copy',{text:m.text},'Copy the whole message')));
+ for(const u of m.links||[])c.append(linkRow(u));for(const f of m.files||[])c.append(fileRow(f,phone?'i'+m.id:'m'+f.id,phone));return c}
+let lastDay='';function paint(ms){for(const m of ms){const day=new Date(m.time*1000).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric',year:'numeric'});if(day!==lastDay){lastDay=day;$('list').append(el('div',{className:'day',textContent:day===new Date().toLocaleDateString([],{weekday:'long',month:'long',day:'numeric',year:'numeric'})?'Today':day}))}$('list').append(card(m))}}
+function empty(h,...p){$('list').replaceChildren(el('div',{className:'empty'},el('h2',{textContent:h}),...p))}
+const P=t=>el('p',{textContent:t});
+async function load(){const n=++seq;const q=$('q').value.trim(),hours=$('hours').value;$('hours').disabled=kind==='inbox';
+ for(const b of $('tabs').children)b.setAttribute('aria-selected',b.dataset.k===kind);
+ try{if(kind==='inbox'){let it=await get('inbox');if(n!==seq)return;$('chats').replaceChildren();it=it.filter(x=>!q||(x.text||x.name).toLowerCase().includes(q.toLowerCase())).map(x=>x.kind==='file'?{...x,files:[{...x,kind:x.type}]}:x);lastDay='';$('list').replaceChildren();paint(it);if(!it.length)empty(q?'No matches':'Nothing sent from your phone yet',P('Use Phone setup to add iWish to your iPhone\'s Share menu. Anything you share to it shows up here and in Downloads › iWish.'),el('button',{className:'main',textContent:'Phone setup',onclick:setup}));return}
+ if(!S.ready){$('chats').replaceChildren();if(S.loading)return empty('Opening your messages…');if(S.storeError==='password')return empty('Backup password needed',P('The saved password doesn\'t open this backup.'),el('button',{className:'main',textContent:'Enter password',onclick:()=>ask('unlock')}));if(S.storeError)return empty('iWish couldn\'t open your messages',P(S.storeError));
+  return empty('Bring in your messages',P('Plug your iPhone into this PC with a USB cable, unlock it, and click Sync iPhone.'),el('ul',{},el('li',{textContent:'The first sync reads through the whole phone, so it can take a few hours. Later ones should be much shorter.'}),el('li',{textContent:'Only Messages and contact names are kept. Everything stays on this PC, encrypted with a password you choose.'}),el('li',{textContent:'Apple asks for your iPhone passcode at each sync.'})),P('Need one thing right now? Use Phone setup to send it over Wi-Fi.'))}
+ const [cs,r]=await Promise.all([get('chats',{hours,kind,q}),get('messages',{hours,kind,q,chat})]);if(n!==seq)return;
+ if(chat&&!cs.some(c=>c.id===chat)){chat=0;return load()}
+ const row=(id,name,c)=>{const b=el('button',{className:'chat',title:name,onclick:()=>{chat=id;load()}},el('span',{textContent:name}),el('span',{className:'n',textContent:c}));b.setAttribute('aria-current',id===chat);return b};
+ $('chats').replaceChildren(row(0,'Everyone',cs.reduce((a,c)=>a+c.count,0)),...cs.map(c=>row(c.id,c.name,c.count)));
+ lastDay='';$('list').replaceChildren();$('list').scrollTop=0;more(r);
+ if(!r.messages.length&&!r.next)empty('Nothing here',P(q?'No matches in this time range. Try All time.':'Nothing in this time range. Choose a longer one, or sync to get newer messages.'))}catch(e){if(n===seq)empty('Something went wrong',P(e.message))}}
+function more(r){paint(r.messages);next=r.next;if(next)$('list').append(el('button',{textContent:'Show older',onclick:async e=>{const b=e.currentTarget,n=seq;b.disabled=true;try{const r2=await get('messages',{hours:$('hours').value,kind,q:$('q').value.trim(),chat,before:next});if(n!==seq)return;b.remove();more(r2)}catch(x){toast(x.message);b.disabled=false}}}))}
+function ago(t){const m=(Date.now()/1000-t)/60;return m<1.5?'just now':m<60?Math.round(m)+' min ago':m<1440?Math.round(m/60)+' hr ago':new Date(t*1000).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}
+let asked=0;
+async function tick(){try{const old=S;S=await get('state');const y=S.sync,busy=!['idle','error','need_password'].includes(y.phase);
+ $('when').textContent=S.synced?'Last synced '+ago(S.synced):'Not synced yet';$('sync').disabled=busy;$('bar').hidden=!busy&&y.phase!=='error';$('bar').className=y.phase==='error'?'bad':'';
+ $('barText').textContent=y.phase==='error'?y.error:y.message+(y.phase==='copying'&&y.percent?` · ${y.percent}% · keep the iPhone plugged in`:'');$('prog').hidden=!busy;if(y.phase==='copying'&&y.percent)$('prog').value=y.percent;else $('prog').removeAttribute('value');$('cancel').hidden=!busy;
+ if(y.phase==='need_password'&&asked!==y.started){asked=y.started;ask(y.message)}
+ const sig=[S.ready,S.loading,S.storeError,y.phase==='idle'?S.synced:0].join();if(sig!==lastSync&&(!busy||!old.sync)){lastSync=sig;load()}
+ if(lastInbox!==null&&S.inbox>lastInbox){if(kind==='inbox')load();else toast('Something arrived from your phone')}lastInbox=S.inbox}catch(e){}setTimeout(tick,1200)}
+let mode='';function ask(m){mode=m;const neu=m==='new';$('pwTitle').textContent=neu?'Choose a backup password':'Enter your backup password';
+ $('pwText').textContent=neu?'This encrypts the copy of your messages. It also becomes the password for any other backup made from this iPhone to a computer. Write it down: nobody can recover it for you.':m==='existing'?'This iPhone already encrypts its computer backups. Enter the password that was set in iTunes, Finder or Apple Devices. It isn\'t your passcode or Apple Account password.':'Enter the password this backup was made with.';
+ $('p2l').hidden=!neu;$('p1').value=$('p2').value='';$('pwErr').textContent='';$('pw').showModal();$('p1').focus()}
+async function submit(){const p=$('p1').value;if(!p)return $('pwErr').textContent='Type a password.';if(mode==='new'&&p!==$('p2').value)return $('pwErr').textContent='The two passwords don\'t match.';$('pw').close();if(mode==='unlock'){await act('password',{password:p});lastSync=''}else await act('sync',{password:p})}
+async function setup(){$('qr').src='/qr?key='+KEY;$('auto').checked=S.autostart;$('rx').hidden=S.receiver;$('ph').showModal()}
+$('pwYes').onclick=submit;$('pwNo').onclick=()=>$('pw').close();$('pw').onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();submit()}};
+$('sync').onclick=()=>act('sync');$('cancel').onclick=()=>act('cancel');$('folder').onclick=()=>act('folder');$('setup').onclick=setup;$('phNo').onclick=()=>$('ph').close();$('qrIp').onclick=()=>$('qr').src='/qr?ip=1&key='+KEY;$('auto').onchange=e=>act('autostart',{on:e.target.checked});
+$('view').onclick=()=>$('view').close();$('tabs').onclick=e=>{if(e.target.dataset.k){kind=e.target.dataset.k;load()}};$('hours').onchange=load;let qt;$('q').oninput=()=>{clearTimeout(qt);qt=setTimeout(load,250)};
+if(location.hash)kind=location.hash.slice(1);tick();
+</script></body></html>
