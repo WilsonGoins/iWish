@@ -24,10 +24,13 @@ main{flex:1;overflow:auto;padding:4px 20px 30px}#list{max-width:860px;margin:0 a
 .body{flex:1;min-width:0}.text{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;max-height:260px;overflow:auto}
 .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.meta{color:var(--dim);font-size:12.5px;margin-top:2px}
 .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:290px}
-.thumb{width:92px;height:92px;object-fit:cover;border-radius:7px;cursor:zoom-in;background:var(--side);flex:none}
+.thumb{width:92px;height:92px;object-fit:cover;border-radius:7px;cursor:pointer;background:var(--side);flex:none}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.grid .item{flex-direction:column;align-items:stretch;margin:0;gap:9px}.grid .thumb{width:100%;height:190px}.grid .acts{max-width:none;justify-content:flex-start}.grid .body{flex:none}
 .empty{max-width:460px;margin:10vh auto}.empty h2,dialog h2{font-size:20px;margin:0 0 8px}.empty p{margin:0 0 12px}
 dialog label{display:block;margin-top:14px}
+.text a{color:var(--accent);cursor:pointer}.thumb.play{border:0;display:grid;place-items:center;font-size:26px;color:var(--dim);padding:0}
+.clear{display:block;margin:34px auto 6px;color:var(--bad);border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent);padding:8px 18px}.clear:hover{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 20%,transparent)}
+#delYes{background:var(--bad);border-color:var(--bad)}
 #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .15s;max-width:80vw}#toast.on{opacity:1}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:22px;max-width:480px}dialog::backdrop{background:#0007}
 #qr{width:210px;background:#fff;border-radius:8px;display:block;margin:12px auto}.end{display:flex;justify-content:flex-end;margin-top:14px}
@@ -35,7 +38,7 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);co
 @media(max-width:700px){.item{flex-wrap:wrap}.acts{max-width:none;justify-content:flex-start;width:100%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<header><div class="bar"><h1>iWish</h1><button id="clear">Clear list</button><button id="folder">Open folder</button><button id="setup">Phone setup</button></div>
+<header><div class="bar"><h1>iWish</h1><button id="folder">Open folder</button><button id="setup">Phone setup</button></div>
 <div class="bar"><div class="tabs" role="tablist" id="tabs"><button role="tab" data-k="all">All<span></span></button><button role="tab" data-k="text">Messages<span></span></button><button role="tab" data-k="photo">Photos<span></span></button><button role="tab" data-k="file">Files<span></span></button></div>
 <input id="q" type="search" placeholder="Search" aria-label="Search"></div>
 <div id="warn" role="alert" hidden>iWish isn't able to receive right now. Close this window and open it again.</div></header>
@@ -46,7 +49,7 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);co
 <dialog id="view"><img alt=""></dialog>
 <script>
 const $=i=>document.getElementById(i),KEY=new URLSearchParams(location.search).get('key');
-let S={},kind='all',items=[],last=null,known=new Set,shown=[],fresh=new Set;
+let misses=0,S={},kind='all',items=[],last=null,known=new Set,shown=[],fresh=new Set;
 function el(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props))k in e&&k!=='style'?e[k]=v:e.setAttribute(k,v);e.append(...kids.filter(k=>k!=null));return e}
 async function get(path){const r=await fetch('/'+path,{headers:{'X-Key':KEY}});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 async function act(name,body={},b){if(b)b.disabled=true;try{const r=await fetch('/'+name,{method:'POST',headers:{'X-Key':KEY},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);if(j.message)toast(j.message)}catch(e){toast(e.message)}finally{if(b)b.disabled=false}}
@@ -56,20 +59,24 @@ const size=n=>n>1e9?(n/1e9).toFixed(1)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':n?Ma
 const src=(id,s)=>'/image?'+new URLSearchParams({id,size:s,key:KEY});
 const tab=x=>x.kind==='text'?'text':x.type==='file'?'file':'photo';
 const day=t=>new Date(t*1000).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+function linked(x){const box=el('div',{className:'text'});let rest=x.text;for(const l of x.links){const i=rest.indexOf(l);if(i<0)continue;box.append(rest.slice(0,i),el('a',{href:'#',textContent:l,title:'Open in Chrome',onclick:e=>{e.preventDefault();act('open',{url:l})}}));rest=rest.slice(i+l.length)}box.append(rest);return box}
 function row(x){const time=new Date(x.time*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),e=el('div',{className:'item'+(fresh.has(x.id)?' new':'')}),b=el('div',{className:'body'}),a=el('div',{className:'acts'});
- if(x.kind==='text'){if(x.title)b.append(el('div',{className:'name',title:x.title,style:'font-weight:600',textContent:x.title}));b.append(el('div',{className:'text',textContent:x.text}),el('div',{className:'meta',textContent:time}));a.append(btn('Copy','copy',{text:x.text}));const u=[...new Set(x.links)];for(const l of u.slice(0,3))a.append(Object.assign(btn(u.length>1?'Open '+l.replace(/^https?:\/\//,'').slice(0,18)+'…':'Open link','open',{url:l}),{title:l}))}
- else{if(x.type==='photo'&&x.available){const i=el('img',{className:'thumb',src:src(x.id,480),alt:x.name,loading:'lazy',onclick:()=>{$('view').firstChild.src=src(x.id,2000);$('view').showModal()}});i.onerror=()=>i.remove();e.append(i)}
+ if(x.kind==='text'){if(x.title)b.append(el('div',{className:'name',title:x.title,style:'font-weight:600',textContent:x.title}));b.append(linked(x),el('div',{className:'meta',textContent:time}));a.append(btn('Copy','copy',{text:x.text}))}
+ else{if(x.available&&x.type==='photo'){const i=el('img',{className:'thumb',src:src(x.id,480),alt:x.name,loading:'lazy',onclick:()=>{$('view').firstChild.src=src(x.id,2000);$('view').showModal()}});i.onerror=()=>i.remove();e.append(i)}
+  if(x.available&&x.type==='video')e.append(el('button',{className:'thumb play',textContent:'\u25B6',title:'Play video','aria-label':'Play '+x.name,onclick:()=>act('open',{id:x.id})}));
   b.append(el('div',{className:'name',title:x.name,textContent:x.name}),el('div',{className:'meta',textContent:x.available?[time,size(x.size)].filter(Boolean).join(' · '):time+' · Moved or deleted'}));
-  if(x.available){a.append(btn('Copy','copy',{id:x.id}),btn('Open','open',{id:x.id}),btn('Show in folder','show',{id:x.id}));if(/\.hei[cf]$/i.test(x.name))a.append(btn('Make JPG','jpg',{id:x.id}))}}
+  if(x.available)a.append(btn('Copy','copy',{id:x.id}))}
  a.append(el('button',{textContent:'Remove',onclick:()=>ask([x])}));e.append(b,a);return e}
+const WHAT={all:'items',text:'messages',photo:'photos',file:'files'};
 function paint(){const q=$('q').value.trim().toLowerCase(),hit=items.filter(x=>!q||((x.title||'')+' '+(x.text||x.name)).toLowerCase().includes(q));
  for(const b of $('tabs').children){const n=hit.filter(x=>b.dataset.k==='all'||tab(x)===b.dataset.k).length;b.setAttribute('aria-selected',b.dataset.k===kind);b.lastChild.textContent=n||''}
- const show=hit.filter(x=>kind==='all'||tab(x)===kind);shown=show;$('clear').disabled=!show.length;$('list').replaceChildren();let d='',box=$('list');
+ const show=hit.filter(x=>kind==='all'||tab(x)===kind);shown=show;$('list').replaceChildren();let d='',box=$('list');
  for(const x of show){const k=day(x.time);if(k!==d){d=k;$('list').append(el('div',{className:'day',textContent:k===day(Date.now()/1000)?'Today':k}));box=kind==='photo'?el('div',{className:'grid'}):$('list');if(kind==='photo')$('list').append(box)}box.append(row(x))}
+ if(show.length&&!q)$('list').append(el('button',{className:'clear',textContent:'Clear all '+WHAT[kind],onclick:()=>ask(shown,true)}));
  if(!show.length){const names={all:'Nothing here yet',text:'No messages yet',photo:'No photos yet',file:'No files yet'};$('list').append(el('div',{className:'empty'},el('h2',{textContent:q?'No matches':names[kind]}),q?null:el('p',{textContent:'On your iPhone, tap Share, then iWish. Messages and links are copied to your clipboard as they arrive. Photos and files are saved in Downloads › iWish.'}),q||items.length?null:el('button',{className:'main',textContent:'Phone setup',onclick:setup})))}}
 async function load(first){items=await get('inbox');const add=first?[]:items.filter(x=>!known.has(x.id));known=new Set(items.map(x=>x.id));for(const x of add)fresh.add(x.id);paint();
  if(add.length){const x=add[0];toast(add.length>1?add.length+' items arrived':x.kind==='text'?(x.copied?'Message arrived and copied to your clipboard':'Message arrived. Press Copy to copy it'):(tab(x)==='photo'?(x.type==='video'?'Video':'Photo'):'File')+' saved to Downloads › iWish')}}
-async function tick(){try{S=await get('state');$('warn').hidden=S.receiver;if(S.inbox!==last){const first=last===null;last=S.inbox;await load(first)}}catch(e){}setTimeout(tick,1000)}
+async function tick(){try{S=await get('state');misses=S.receiver?0:misses+1;$('warn').hidden=misses<4;if(S.inbox!==last){const first=last===null;last=S.inbox;await load(first)}}catch(e){}setTimeout(tick,1000)}
 let drawn='';
 const STEPS={missing:["Tailscale lets your phone reach this PC from any network, privately. First, install it on this PC.","Get Tailscale","https://tailscale.com/download/windows"],signin:["Tailscale is installed. Sign in to it: click its icon near the clock, then Log in. This updates by itself."],off:["Tailscale isn't running. Open Tailscale from the Start menu and make sure it says Connected."],link:["Tailscale is connected. One more click lets iWish use it.","Turn on the link"]};
 async function draw(){if(!$('ph').open)return;let t;try{t=await get('tailscale')}catch(e){t={step:'off'}}
@@ -79,10 +86,10 @@ async function draw(){if(!$('ph').open)return;let t;try{t=await get('tailscale')
  const note=t.error||(ok&&!t.phone?"Your iPhone hasn't joined Tailscale yet. Install the Tailscale app on it and sign in with the same account.":'');$('wayNote').textContent=note;$('wayNote').hidden=!note;
  if(ok&&sig!==drawn)$('qr').src='/qr?key='+KEY;drawn=sig;clearTimeout(draw.t);draw.t=setTimeout(draw,2500)}
 function setup(){$('auto').checked=S.autostart;drawn='';$('ph').showModal();draw()}
-let doomed=[];function ask(xs){doomed=xs;const f=xs.filter(x=>x.kind==='file'&&x.available).length,one=xs.length===1;$('delTitle').textContent=one?'Remove this item?':`Remove these ${xs.length} items?`;
- $('delText').textContent=one?(xs[0].text||xs[0].name).slice(0,120):'This clears everything shown in the current tab.';$('delFileRow').hidden=!f;$('delFiles').checked=false;
+let doomed=[];function ask(xs,all){doomed=xs;const f=xs.filter(x=>x.kind==='file'&&x.available).length;$('delTitle').textContent=all?`Clear all ${WHAT[kind]}?`:'Remove this item?';
+ $('delText').textContent=all?`This removes ${xs.length===1?'1 item':'all '+xs.length+' items'} from iWish and can't be undone.`:(xs[0].title||xs[0].text||xs[0].name).slice(0,120);$('delFileRow').hidden=!f;$('delFiles').checked=false;$('delYes').textContent=all?'Clear all':'Remove';
  $('delFileText').textContent=f===1?'Also move the file to the Recycle Bin':`Also move ${f} files to the Recycle Bin`;$('del').showModal()}
-$('clear').onclick=()=>ask(shown);$('delNo').onclick=()=>$('del').close();$('delYes').onclick=()=>{$('del').close();act('delete',{ids:doomed.map(x=>x.id),files:$('delFiles').checked})};
+$('delNo').onclick=()=>$('del').close();$('delYes').onclick=()=>{$('del').close();act('delete',{ids:doomed.map(x=>x.id),files:$('delFiles').checked})};
 $('folder').onclick=()=>act('folder');$('setup').onclick=setup;$('phNo').onclick=()=>$('ph').close();$('auto').onchange=e=>act('autostart',{on:e.target.checked});
 $('view').onclick=()=>$('view').close();$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){kind=b.dataset.k;paint()}};$('q').oninput=paint;
 if(location.hash==='#setup')setTimeout(setup,300);else if(location.hash)kind=location.hash.slice(1);tick();

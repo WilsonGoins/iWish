@@ -16,7 +16,7 @@ Lets the iPhone send to the laptop from any network, encrypted. About 10-15 minu
 ## The real test
 8. Turn off Wi-Fi on the iPhone so it uses cellular, then share a text and a photo.
 
-## Recommended afterwards
+## Recommended afterwards (key expiry was turned off for both devices on 2026-12-30)
 - At https://login.tailscale.com/admin/machines, open the **...** menu for each device and choose **Disable Key Expiry**. Otherwise each one needs a new sign-in about every 180 days.
 - The laptop must still be awake.
 

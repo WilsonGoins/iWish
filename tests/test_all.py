@@ -31,14 +31,15 @@ class Net(unittest.TestCase):
         try: self.send(b"still listed", "text/plain")
         finally: receiver.to_clipboard = clip.append
         self.assertEqual((self.app.inbox()[0]["text"], self.app.inbox()[0]["copied"]), ("still listed", False))
+    def test_links_open_in_chrome(self):
+        opened = []; real, win.open_web = win.open_web, opened.append
+        try: self.assertEqual(self.act("open", url="www.a.example/x")[0], 200); self.act("open", url="https://b.example"); self.act("open", url="javascript:alert(1)")
+        finally: win.open_web = real
+        self.assertEqual(opened, ["https://www.a.example/x", "https://b.example", "https://javascript:alert(1)"])  # never anything but a web address
     def test_photo_views(self):
         b = io.BytesIO(); Image.new("RGB", (1200, 900), "teal").save(b, "HEIF"); self.send(b.getvalue(), "image/heic"); g = self.app.inbox()[0]
         self.assertEqual((g["type"], Path(g["path"]).suffix), ("photo", ".heic"))
         s, d = self.api("image", id=g["id"]); self.assertEqual(s, 200); self.assertEqual(Image.open(io.BytesIO(d)).size, (480, 360))
-        shown = []; real, win.reveal = win.reveal, shown.append
-        try: self.assertEqual(self.act("jpg", id=g["id"])[0], 200)
-        finally: win.reveal = real
-        self.assertEqual(Image.open(shown[0]).format, "JPEG")
         Path(g["path"]).unlink(); self.assertFalse(self.app.inbox()[0]["available"]); self.assertEqual(self.act("copy", id=g["id"])[0], 404)
     def test_tailscale_steps(self):
         real = tailscale.EXE, tailscale.run

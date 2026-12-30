@@ -11,6 +11,8 @@ so iWish keeps working when WSL isn't running. Edit here, never there, then inst
 - Everything starts from the phone, wirelessly. No cable, no syncing of the message history. That was built, then removed at the user's request; the code is in the first git commit, under `old-sync/`.
 - Tabs: All, Messages (texts and links), Photos (with videos), Files.
 - Texts and links always go on the Windows clipboard as they arrive, even with the window closed. Photos and files are saved in `Downloads\iWish`; texts are not.
+- Keep the window uncluttered (2026-12-30): each item has only **Copy** and **Remove**. Links in messages are clickable and open in Chrome; clicking a photo enlarges it; clicking a video plays it.
+  Clearing a whole tab is a red button at the very bottom of its list, with a confirmation.
 
 ## How it works
 

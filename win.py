@@ -104,6 +104,19 @@ def recycle(path):
         raise OSError(f"Windows couldn't move {Path(path).name} to the Recycle Bin")
 
 
+def open_web(url):
+    """Open a link in Chrome, which the user prefers, or in the default browser if Chrome isn't there."""
+    import winreg
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            chrome = winreg.QueryValue(root, r"Software\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe")
+            subprocess.Popen([chrome, url])
+            return
+        except OSError:
+            continue
+    os.startfile(url)
+
+
 def open_path(path):
     os.startfile(str(path))
 

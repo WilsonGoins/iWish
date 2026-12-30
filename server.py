@@ -100,25 +100,13 @@ class App:
         win.copy_file(path, image)
         return {"message": "Copied" if image else "Copied as a file. Paste it into a folder or an email"}
 
-    def do_show(self, b):
-        win.reveal(self.path(b))
-        return {}
-
-    def do_jpg(self, b):
-        path = self.path(b)
-        target, f = common.new_file(common.DOWNLOADS, path.stem + ".jpg")
-        with f:
-            ImageOps.exif_transpose(Image.open(path)).convert("RGB").save(f, "JPEG", quality=95)
-        win.reveal(target)
-        return {"message": f"Saved as {target.name}"}
-
     def do_open(self, b):
         if "url" in b:
             url = b["url"] if "://" in b["url"] else "https://" + b["url"]
             if not url.lower().startswith(("http://", "https://")):
                 raise ValueError("Not a web link")
-            win.open_path(url)
-            return {"message": "Opened in your browser"}
+            win.open_web(url)
+            return {"message": "Opened in Chrome"}
         path = self.path(b)
         if path.suffix.lower() not in OPENABLE:
             win.reveal(path)
