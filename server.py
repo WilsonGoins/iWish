@@ -38,38 +38,24 @@ class App:
 
     # ---- state and lists ---------------------------------------------------
     def state(self):
-        c = common.config()
-        host = socket.gethostname()
-        return {"inbox": self.inbox_count(),
-                "phoneUrl": f"http://{host}.local:{c['port']}/{c['token']}/",
-                "phoneUrlIp": f"http://{lan_ip()}:{c['port']}/{c['token']}/",
-                "receiver": receiver_up(c["port"]), "autostart": startup_link().exists()}
-
-    def inbox_count(self):
-        return common.INBOX.stat().st_size if common.INBOX.exists() else 0
+        info = common.INBOX.stat() if common.INBOX.exists() else None
+        return {"inbox": f"{info.st_mtime_ns}-{info.st_size}" if info else "",
+                "receiver": receiver_up(common.config()["port"]), "autostart": startup_link().exists()}
 
     def inbox(self):
-        if not common.INBOX.exists():
-            return []
-        out = []
-        for i, line in enumerate(common.INBOX.read_text("utf-8").splitlines()):
-            try:
-                item = json.loads(line)
-            except ValueError:
-                continue
-            item["id"] = i
+        items = common.load_items()
+        for item in items:
             if item["kind"] == "file":
                 item["available"] = Path(item["path"]).exists()
                 item["size"] = item.get("size", 0)
                 item["type"] = kind_of(item["name"])
             else:
                 item["links"] = find_urls(item["text"])
-            out.append(item)
-        return out[::-1]
+        return items[::-1]
 
     # ---- files -------------------------------------------------------------
     def path(self, b):
-        item = next(x for x in self.inbox() if x["id"] == int(b["id"]) and x["kind"] == "file")
+        item = next(x for x in self.inbox() if x["id"] == b["id"] and x["kind"] == "file")
         path = Path(item["path"])
         if not path.exists():
             raise FileNotFoundError(path)
@@ -139,6 +125,23 @@ class App:
         win.open_path(path)
         return {"message": "Opening"}
 
+    def do_delete(self, b):
+        gone, failed = common.remove_items(b["ids"]), 0
+        with self.thumb_lock:
+            for k in [k for k in self.thumbs if k[0] in b["ids"]]:
+                del self.thumbs[k]
+        for item in gone if b.get("files") else []:
+            path = Path(item.get("path", ""))
+            # Only ever touch files iWish saved itself.
+            if item["kind"] == "file" and path.parent == common.DOWNLOADS and path.exists():
+                try:
+                    win.recycle(path)
+                except OSError:
+                    failed += 1
+        if failed:
+            return {"message": f"Removed, but {failed} file(s) couldn't be moved to the Recycle Bin"}
+        return {"message": "Removed" if len(gone) == 1 else f"Removed {len(gone)} items"}
+
     def do_connect(self, b):
         tailscale.connect(common.config()["port"], win.open_path)
         return {"message": "Turning on the link. If a web page opens, allow HTTPS there"}
@@ -152,15 +155,6 @@ class App:
         set_autostart(bool(b["on"]))
         return {"message": "iWish will receive from your phone whenever you're signed in" if b["on"]
                 else "iWish won't start at sign-in"}
-
-
-def lan_ip():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try:
-            s.connect(("192.0.2.1", 9))  # picks the outgoing address; sends nothing
-            return s.getsockname()[0]
-        except OSError:
-            return "127.0.0.1"
 
 
 def receiver_up(port):
@@ -225,15 +219,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, tailscale.status(common.config()["port"]))
             if path == "qr":
                 b, c = io.BytesIO(), common.config()
-                if q.get("ts"):
-                    target = f"https://{tailscale.status(c['port'])['host']}/{c['token']}/"
-                else:
-                    target = app.state()["phoneUrlIp" if q.get("ip") else "phoneUrl"]
+                target = f"https://{tailscale.status(c['port'])['host']}/{c['token']}/"
                 qrcode.make(target,
                             image_factory=qrcode.image.svg.SvgPathImage, border=2).save(b)
                 return self.reply(200, b.getvalue(), "image/svg+xml")
             if path == "image":
-                return self.reply(200, app.image(int(q["id"]), min(int(q.get("size", 480)), 2400)), "image/jpeg", "private, max-age=3600")
+                return self.reply(200, app.image(q["id"], min(int(q.get("size", 480)), 2400)), "image/jpeg", "private, max-age=3600")
             self.reply(404, {"error": "Not found"})
         except (ConnectionError, TimeoutError):
             pass

@@ -91,6 +91,19 @@ def reveal(path):
     subprocess.Popen(f'explorer.exe /select,"{Path(path)}"')
 
 
+class SHFILEOPSTRUCT(ctypes.Structure):
+    _fields_ = [("hwnd", w.HWND), ("func", w.UINT), ("src", ctypes.c_wchar_p), ("dst", ctypes.c_wchar_p), ("flags", w.WORD),
+                ("aborted", w.BOOL), ("maps", ctypes.c_void_p), ("title", ctypes.c_wchar_p)]
+
+
+def recycle(path):
+    """Move a file to the Recycle Bin, without prompts."""
+    names = ctypes.create_unicode_buffer(str(path) + "\0")  # must end in two NULs
+    op = SHFILEOPSTRUCT(func=3, src=ctypes.cast(names, ctypes.c_wchar_p), flags=0x40 | 0x10 | 0x4 | 0x400)
+    if ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) or op.aborted:
+        raise OSError(f"Windows couldn't move {Path(path).name} to the Recycle Bin")
+
+
 def open_path(path):
     os.startfile(str(path))
 

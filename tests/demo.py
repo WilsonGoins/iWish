@@ -2,6 +2,7 @@
 import io, os, sys, tempfile, time
 from pathlib import Path
 R = Path(tempfile.mkdtemp(prefix="iwish-demo-")); os.environ["IWISH_DATA"], os.environ["IWISH_DOWNLOADS"] = str(R / "d"), str(R / "dl")
+import atexit, shutil; atexit.register(shutil.rmtree, R, True)
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import common, receiver, server
 from PIL import Image

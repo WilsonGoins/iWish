@@ -1,8 +1,10 @@
 """Paths, settings and file naming shared by the window and the receiver."""
+import contextlib
 import json
 import os
 import re
 import secrets
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -48,6 +50,67 @@ def new_file(folder, name):
             return path, open(path, "xb")
         except FileExistsError:
             n += 1
+
+
+@contextlib.contextmanager
+def inbox_lock():
+    """The receiver adds to the list while the window deletes from it, so only one may write at a time."""
+    import msvcrt
+    DATA.mkdir(parents=True, exist_ok=True)
+    with open(DATA / "inbox.lock", "a+b") as f:
+        for _ in range(200):
+            f.seek(0)
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                time.sleep(0.05)
+        else:
+            raise TimeoutError("The list is busy. Try again.")
+        try:
+            yield
+        finally:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def _read():
+    items = []
+    for line in INBOX.read_text("utf-8").splitlines() if INBOX.exists() else []:
+        with contextlib.suppress(ValueError):
+            items.append(json.loads(line))
+    return items
+
+
+def _write(items):
+    tmp = INBOX.with_suffix(".tmp")
+    tmp.write_text("".join(json.dumps(i) + "\n" for i in items), "utf-8")
+    tmp.replace(INBOX)
+
+
+def add_item(item):
+    item = {"id": secrets.token_hex(6), "time": time.time(), **item}
+    with inbox_lock(), open(INBOX, "a", encoding="utf-8") as f:
+        f.write(json.dumps(item) + "\n")
+
+
+def load_items():
+    with inbox_lock():
+        items = _read()
+        if any("id" not in i for i in items):  # saved before items had ids
+            for i in items:
+                i.setdefault("id", secrets.token_hex(6))
+            _write(items)
+    return items
+
+
+def remove_items(ids):
+    """Take items off the list for good and return them."""
+    ids = set(ids)
+    with inbox_lock():
+        items = _read()
+        _write([i for i in items if i.get("id") not in ids])
+    return [i for i in items if i.get("id") in ids]
 
 
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".gif", ".heic", ".heif", ".webp", ".tif", ".tiff", ".bmp"}

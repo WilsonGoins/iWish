@@ -1,24 +1,20 @@
-"""Listens on the local network for things shared from the iPhone."""
-import cgi
+"""Receives things shared from the iPhone. Only this PC can connect; Tailscale passes the phone's requests on."""
 import hmac
-import ipaddress
-import json
 import mimetypes
 import plistlib
 import re
 import shutil
-import socket
 import tempfile
 import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from common import DATA, DOWNLOADS, HERE, INBOX, config, new_file
+from common import DATA, DOWNLOADS, HERE, add_item, config, new_file
 
 MAX_BYTES = 8 << 30
 MAX_TEXT = 2 << 20
-
+MAGIC = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG", ".png"), (b"GIF8", ".gif"), (b"%PDF", ".pdf"), (b"PK\x03\x04", ".zip"))
 
 record_lock = threading.Lock()
 
@@ -31,15 +27,13 @@ def to_clipboard(text):
 def record(**item):
     """Add an item to the list. Texts and links also go straight onto the clipboard."""
     with record_lock:
-        item["time"] = time.time()
         if item["kind"] == "text":
             try:
                 to_clipboard(item["text"])
                 item["copied"] = True
             except Exception:  # the clipboard was busy; the text is still in the list
                 item["copied"] = False
-        with open(INBOX, "a", encoding="utf-8") as f:
-            f.write(json.dumps(item) + "\n")
+        add_item(item)
 
 
 def save_stream(src, name):
@@ -52,36 +46,6 @@ def save_stream(src, name):
     except (ImportError, AttributeError):
         pass
     record(kind="file", name=path.name, path=str(path), size=path.stat().st_size)
-
-
-def accept_form(form):
-    """The Shortcut sends each item twice, as text and as a file, since it can't tell which it has."""
-    def fields(key):
-        v = form[key] if key in form else []
-        return v if isinstance(v, list) else [v]
-
-    texts = [t.value for t in fields("text") if not t.filename and t.value and t.value.strip()]
-    files = [f for f in fields("file") if f.filename]
-    if len(texts) == 1 and len(files) == 1:
-        text, f = texts[0].strip(), files[0]
-        stem = f.filename.rsplit(".", 1)[0]
-        ext = f.filename.lower().rsplit(".", 1)[-1] if "." in f.filename else ""
-        if re.fullmatch(r"https?://\S+", text):
-            files = []  # a link: the "file" is only a saved copy of the page
-        elif text in (f.filename, stem):
-            texts = []  # a real file: the "text" is only its name
-        elif ext in ("txt", "rtf", ""):
-            files = []  # plain text, wrapped up as a file
-        else:
-            texts = []
-    for t in texts:
-        record(kind="text", text=t[:MAX_TEXT])
-    for f in files:
-        save_stream(f.file, f.filename)
-    return len(texts) + len(files)
-
-
-MAGIC = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG", ".png"), (b"GIF8", ".gif"), (b"%PDF", ".pdf"), (b"PK\x03\x04", ".zip"))
 
 
 RTF_TOKEN = re.compile(r"\\([a-z]{1,32})(-?\d+)? ?|\\'([0-9a-f]{2})|\\([^a-z])|([{}])|[\r\n]+|([^\\{}\r\n]+)", re.I)
@@ -159,12 +123,15 @@ def shared_link(data):
         return "", ""
 
 
-def accept_raw(body, kind, disposition=""):
-    """One item sent as the whole request, with no form around it (the simple Shortcut)."""
+def accept(body, kind, name=""):
+    """Save one item. The Shortcut sends no name; the phone page does when it sends a file."""
     head = body.read(4096)
     body.seek(0)
     if not head.strip():
         return 0
+    if name:
+        save_stream(body, name)
+        return 1
     kind = kind.split(";")[0].strip().lower()
     if head.startswith((b"{\\rtf", b"rtfd")) or "rtf" in kind:
         text = rtf_text(body.read(64 << 20))
@@ -193,34 +160,13 @@ def accept_raw(body, kind, disposition=""):
                 return 1
             except UnicodeDecodeError:
                 pass
-    m = re.search(r'filename="?([^";]+)', disposition or "")
-    save_stream(body, m[1] if m else time.strftime("iPhone %Y-%m-%d %H%M%S") + (ext or known or ".bin").lower())
+    save_stream(body, time.strftime("iPhone %Y-%m-%d %H%M%S") + (ext or known or ".bin").lower())
     return 1
 
 
-def is_local(peer, own):
-    """True for this PC and devices on the same network, never for the wider internet."""
-    def parse(a):
-        ip = ipaddress.ip_address(a.split("%")[0])
-        return getattr(ip, "ipv4_mapped", None) or ip
-    peer, own = parse(peer), parse(own)
-    if peer.version == 6 and not peer.is_link_local and not peer.is_loopback:
-        return own.version == 6 and int(peer) >> 64 == int(own) >> 64
-    return peer.is_private or peer.is_link_local or peer.is_loopback
-
-
 class Server(ThreadingHTTPServer):
-    """Listens on IPv4 and IPv6, because an iPhone may look the PC's name up as either."""
-    address_family = socket.AF_INET6
     allow_reuse_address = False  # on Windows, reuse would let two copies share the port
     daemon_threads = True
-
-    def server_bind(self):
-        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-        super().server_bind()
-
-    def verify_request(self, request, client_address):
-        return is_local(client_address[0], request.getsockname()[0])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -285,21 +231,17 @@ class Handler(BaseHTTPRequestHandler):
                 out.write(block)
                 left -= len(block)
         out.seek(0)
-        return out, total
+        return out
 
     def do_POST(self):
         if not self.allowed():
             return
         self.close_connection = True
         try:
-            body, size = self.spool_body()
+            body = self.spool_body()
             with body:
-                kind = self.headers.get("Content-Type", "")
-                if kind.lower().startswith("multipart/form-data"):
-                    env = {"REQUEST_METHOD": "POST", "CONTENT_TYPE": kind, "CONTENT_LENGTH": str(size)}
-                    count = accept_form(cgi.FieldStorage(fp=body, environ=env, keep_blank_values=True))
-                else:
-                    count = accept_raw(body, kind, self.headers.get("Content-Disposition"))
+                name = urllib.parse.unquote(self.headers.get("X-Name", ""))
+                count = accept(body, self.headers.get("Content-Type", ""), name)
         except (EOFError, ConnectionError, TimeoutError):
             return
         except ValueError:
@@ -309,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve():
     c = config()
-    s = Server(("::", c["port"]), Handler)
+    s = Server(("127.0.0.1", c["port"]), Handler)
     s.token = c["token"]
     s.serve_forever()
 

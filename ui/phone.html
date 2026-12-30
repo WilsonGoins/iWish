@@ -4,7 +4,7 @@
 h1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:36px 0 8px}textarea,input[type=text]{width:100%;box-sizing:border-box;font:inherit;padding:12px;border:1px solid #8886;border-radius:10px;background:transparent;color:inherit}
 button,.pick{display:block;width:100%;box-sizing:border-box;text-align:center;font:600 17px/1 -apple-system,system-ui,sans-serif;padding:15px;margin:10px 0 0;border:0;border-radius:10px;background:var(--g);color:#fff}
 .pick{background:transparent;color:inherit;border:1px solid #8886}input[type=file]{position:absolute;opacity:0;width:1px;height:1px}#s{min-height:26px;margin-top:12px;font-weight:600}li{margin:9px 0}ol{padding-left:24px}</style>
-<h1>Send to your PC</h1><p id="where">Your phone must be on the same Wi-Fi as the PC.</p>
+<h1>Send to your PC</h1><p>Works on any network while Tailscale is on, on both your phone and your PC.</p>
 <textarea id="t" rows="3" placeholder="Paste text or a link"></textarea><button id="b">Send text</button>
 <label class="pick">Choose photos or files<input id="f" type="file" multiple></label><div id="s" role="status"></div>
 <h2>Add iWish to the Share menu</h2><p>You set this up once. After that, it's Share, then iWish. <b>Already have the shortcut?</b> Copy the address below and paste it over the old one in <b>Get Contents of URL</b>.</p>
@@ -16,12 +16,11 @@ button,.pick{display:block;width:100%;box-sizing:border-box;text-align:center;fo
 <li>In the <b>Receive</b> step at the top, set <b>If there's no input</b> to <b>Get Clipboard</b>.</li>
 <li>Add <b>Repeat with Each</b> and set its item to <b>Shortcut Input</b>. Drag <b>Get Contents of URL</b> so it sits between <b>Repeat with Each</b> and <b>End Repeat</b>.</li>
 <li>In the <b>File</b> row, choose <b>Repeat Item</b>. Check that the address is still plain text.</li>
-<li>The first time you share something, allow access to your local network.</li></ol>
+<li>The first time you share something, allow access to your PC's address.</li></ol>
 <script>
 const $=i=>document.getElementById(i),url=location.origin+location.pathname.replace(/\/?$/,'/')+'send';$('u').value=url;
-const ts=location.hostname.endsWith('.ts.net');if(ts)$('where').textContent='Works on any network while Tailscale is on, on both your phone and your PC.';
 $('c').onclick=()=>{$('u').focus();$('u').setSelectionRange(0,999);$('c').textContent=document.execCommand('copy')?'Copied':'Press and hold the address to copy it'};
-async function send(fd){$('s').textContent='Sending…';try{const r=await fetch(url,{method:'POST',body:fd});$('s').textContent=await r.text();return r.ok}catch(e){$('s').textContent="Couldn't reach your PC. Check that it's awake and "+(ts?"that Tailscale is on, on both devices.":"on the same Wi-Fi.");return false}}
-$('b').onclick=async()=>{const v=$('t').value.trim();if(!v)return;const d=new FormData;d.append('text',v);if(await send(d))$('t').value=''};
-$('f').onchange=async()=>{const d=new FormData;for(const f of $('f').files)d.append('file',f,f.name);if($('f').files.length)await send(d);$('f').value=''};
+async function send(body,name){$('s').textContent='Sending…';try{const r=await fetch(url,{method:'POST',body,headers:name?{'X-Name':encodeURIComponent(name)}:{'Content-Type':'text/plain'}});$('s').textContent=await r.text();return r.ok}catch(e){$('s').textContent="Couldn't reach your PC. Check that it's awake and that Tailscale is on, on both devices.";return false}}
+$('b').onclick=async()=>{const v=$('t').value.trim();if(v&&await send(v))$('t').value=''};
+$('f').onchange=async()=>{const all=[...$('f').files];let n=0;for(const f of all){if(!await send(f,f.name))break;n++}if(n>1)$('s').textContent=n+' files sent to your PC';$('f').value=''};
 </script></html>
